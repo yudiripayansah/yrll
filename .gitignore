@@ -25,3 +25,7 @@ dist-ssr
 .superpowers/
 
 .impeccable/
+
+# secrets
+.keys
+.env

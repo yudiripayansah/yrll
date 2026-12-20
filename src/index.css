@@ -223,14 +223,9 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 
 /* slide reorder + photo/video background */
 .cut { touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.cut.lifted { opacity: 0.45; transform: scale(0.94); }
-.strip li { position: relative; }
-.strip li.drop::before, .strip li.drop.after::after {
-  content: ''; position: absolute; top: 2px; bottom: 2px; width: 4px; border-radius: 2px; background: var(--butter);
-}
-.strip li.drop::before { left: -6px; }
-.strip li.drop.after::before { content: none; }
-.strip li.drop.after::after { right: -6px; }
+.strip li { position: relative; transition: transform 200ms var(--ease); }
+.strip li.held .cut { transform: scale(1.08) rotate(-3deg); box-shadow: 0 10px 22px rgb(0 0 0 / 0.45), 0 0 0 3px var(--butter); cursor: grabbing; }
+.strip.dragging .cut:not(.add) { cursor: grabbing; }
 .bg-pick { display: grid; gap: 8px; margin-bottom: 6px; }
 .bg-pick button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; min-height: 44px; }
 
@@ -279,3 +274,4 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 .print li:nth-child(3) { animation-delay: 200ms; }
 .print li:nth-child(4) { animation-delay: 260ms; }
 .print li:nth-child(n + 5) { animation-delay: 300ms; }
+.strip.settling li { transition: none; }

@@ -1,6 +1,6 @@
 import type Konva from 'konva';
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { MAX_SLIDES } from './model';
 
 // The photobox strip: one numbered cut per slide with a live thumbnail of the canvas.
@@ -15,13 +15,13 @@ export function SlideStrip({ stageRef, slides, ratio, current, onPick, onAdd, on
   onMove: (from: number, to: number) => void;
 }) {
   const thumb = useCanvasThumb(stageRef);
-  const { olRef, drag, handlers } = useReorder(slides, onMove);
+  const { olRef, drag, settling, handlers } = useReorder(slides, onMove);
   return (
-    <nav className={drag ? 'strip dragging' : 'strip'} aria-label="Slide" style={{ ['--cut-ratio' as string]: ratio }}>
+    <nav className={drag ? 'strip dragging' : settling ? 'strip settling' : 'strip'} aria-label="Slide" style={{ ['--cut-ratio' as string]: ratio }}>
       <ol ref={olRef}>
         {Array.from({ length: slides }, (_, i) => (
-          <li key={i} className={drag && drag.to === i && drag.from !== i ? (drag.to > drag.from ? 'drop after' : 'drop') : undefined}>
-            <button className={[ 'cut', i === current && 'on', drag?.from === i && 'lifted'].filter(Boolean).join(' ')}
+          <li key={i} style={drag ? shiftStyle(drag, i) : undefined} className={drag?.from === i ? 'held' : undefined}>
+            <button className={i === current ? 'cut on' : 'cut'}
               {...handlers(i, () => onPick(i))} aria-current={i === current} aria-label={`Slide ${i + 1}`}>
               <span className="ph" style={thumb ? { backgroundImage: `url(${thumb})`, backgroundSize: `${slides * 100}% 100%`, backgroundPosition: `${slides > 1 ? (i / (slides - 1)) * 100 : 0}% 0` } : undefined} />
               <b>{String(i + 1).padStart(2, '0')}</b>
@@ -70,13 +70,32 @@ function useCanvasThumb(stageRef: RefObject<Konva.Stage | null>) {
   return url;
 }
 
+interface Drag { from: number; to: number; dx: number; slot: number }
+
+// While dragging: the held cut follows the finger; the cuts between its old and new place
+// slide one slot over to make room.
+function shiftStyle(d: Drag, i: number): React.CSSProperties {
+  if (i === d.from) return { transform: `translateX(${d.dx}px)`, transition: 'none', zIndex: 2 };
+  const shift = d.from < d.to && i > d.from && i <= d.to ? -d.slot : d.to < d.from && i >= d.to && i < d.from ? d.slot : 0;
+  return { transform: shift ? `translateX(${shift}px)` : undefined };
+}
+
 // Drag a cut to reorder slides. Mouse: drag starts after a few pixels. Touch: hold still
 // for a moment first, so a normal swipe still scrolls the strip.
 function useReorder(slides: number, onMove: (from: number, to: number) => void) {
   const olRef = useRef<HTMLOListElement>(null);
-  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
-  const g = useRef<{ from: number; x: number; y: number; timer: number; active: boolean; to: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const g = useRef<{ from: number; x: number; y: number; scroll: number; timer: number; active: boolean; to: number; slot: number } | null>(null);
   const dragged = useRef(0);
+  const settle = useRef<{ i: number; off: number } | null>(null);
+  // The frame the new order lands in must not animate: the shifted cuts already show
+  // their new slides in place, so a transition back to 0 would slide them the wrong way.
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!settling) return;
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setSettling(false)));
+    return () => cancelAnimationFrame(raf);
+  }, [settling]);
 
   // While a touch drag is active, stop the page/strip from scrolling under the finger.
   useEffect(() => {
@@ -86,18 +105,25 @@ function useReorder(slides: number, onMove: (from: number, to: number) => void) 
     return () => ol?.removeEventListener('touchmove', block);
   }, []);
 
-  // Slide index the dragged cut would land on, for a pointer at clientX.
-  const target = (x: number, from: number) => {
-    const cuts = [...(olRef.current?.querySelectorAll<HTMLElement>('.cut:not(.add)') ?? [])];
-    let k = cuts.findIndex(c => { const r = c.getBoundingClientRect(); return x < r.left + r.width / 2; });
-    if (k < 0) k = cuts.length;
-    return Math.min(slides - 1, k > from ? k - 1 : k);
-  };
+  // After a drop the slides are already in their new order; glide the dropped cut from
+  // where the finger let go into its slot instead of jumping.
+  useLayoutEffect(() => {
+    const st = settle.current;
+    settle.current = null;
+    const li = st && olRef.current?.children[st.i];
+    if (st && li instanceof HTMLElement && Math.abs(st.off) > 1 && li.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      li.animate([{ transform: `translateX(${st.off}px) scale(1.06)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+  });
+
   const start = (from: number) => {
-    if (!g.current) return;
-    g.current.active = true;
-    g.current.to = from;
-    setDrag({ from, to: from });
+    const s = g.current, ol = olRef.current;
+    if (!s || !ol) return;
+    const a = ol.children[0] as HTMLElement, b = ol.children[1] as HTMLElement;
+    s.slot = b.offsetLeft - a.offsetLeft; // cut width + gap
+    s.active = true;
+    s.to = from;
+    setDrag({ from, to: from, dx: 0, slot: s.slot });
     navigator.vibrate?.(15);
   };
   const end = (commit: boolean) => {
@@ -107,8 +133,14 @@ function useReorder(slides: number, onMove: (from: number, to: number) => void) 
     clearTimeout(s.timer);
     if (s.active) {
       dragged.current = Date.now();
+      if (commit && s.to !== s.from) {
+        settle.current = { i: s.to, off: (drag?.dx ?? 0) - (s.to - s.from) * s.slot };
+        onMove(s.from, s.to);
+      } else if (drag) {
+        settle.current = { i: s.from, off: drag.dx };
+      }
+      setSettling(true);
       setDrag(null);
-      if (commit && s.to !== s.from) onMove(s.from, s.to);
     }
   };
 
@@ -117,25 +149,33 @@ function useReorder(slides: number, onMove: (from: number, to: number) => void) 
     onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0 || slides < 2) return;
       const touch = e.pointerType !== 'mouse';
-      g.current = { from: i, x: e.clientX, y: e.clientY, active: false, to: i, timer: touch ? window.setTimeout(() => start(i), 350) : 0 };
+      g.current = {
+        from: i, x: e.clientX, y: e.clientY, scroll: olRef.current?.scrollLeft ?? 0, active: false, to: i, slot: 0,
+        timer: touch ? window.setTimeout(() => start(i), 320) : 0,
+      };
       e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerMove: (e: RPointerEvent<HTMLButtonElement>) => {
-      const s = g.current;
-      if (!s) return;
-      const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y);
+      const s = g.current, ol = olRef.current;
+      if (!s || !ol) return;
       if (!s.active) {
+        const moved = Math.hypot(e.clientX - s.x, e.clientY - s.y);
         if (e.pointerType === 'mouse' && moved > 6) start(s.from);
         else if (e.pointerType !== 'mouse' && moved > 10) end(false); // a swipe: let the strip scroll
         return;
       }
-      const to = target(e.clientX, s.from);
-      if (to !== s.to) { s.to = to; setDrag({ from: s.from, to }); }
+      // Near an edge: scroll the strip so far slides can be reached.
+      const r = ol.getBoundingClientRect();
+      if (e.clientX < r.left + 36) ol.scrollLeft -= 10;
+      else if (e.clientX > r.right - 36) ol.scrollLeft += 10;
+      const dx = e.clientX - s.x + (ol.scrollLeft - s.scroll);
+      s.to = Math.max(0, Math.min(slides - 1, Math.round(s.from + dx / s.slot)));
+      setDrag({ from: s.from, to: s.to, dx, slot: s.slot });
     },
     onPointerUp: () => end(true),
     onPointerCancel: () => end(false),
     onContextMenu: (e: RMouseEvent) => { if (g.current) e.preventDefault(); },
   });
 
-  return { olRef, drag, handlers };
+  return { olRef, drag, settling, handlers };
 }
