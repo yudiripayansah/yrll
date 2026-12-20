@@ -42,7 +42,12 @@ export function LayerPanel(props: {
       {layer.type === 'photo' && !layer.blobId && layer.hint && <p className="hint">💡 {layer.hint}</p>}
       <div className="row">
         {layer.type === 'photo' && (
-          <button className="primary" onClick={onReplacePhoto}>{layer.blobId ? 'Ganti foto' : 'Isi foto'}</button>
+          <button className="primary" onClick={onReplacePhoto}>{!layer.blobId ? 'Isi foto/video' : layer.video ? 'Ganti video' : 'Ganti foto'}</button>
+        )}
+        {layer.type === 'photo' && layer.video && (
+          <button onClick={() => onChange({ muted: !layer.muted })} aria-label="Suara video di hasil ekspor">
+            {layer.muted ? '🔇 Tanpa suara' : '🔊 Pakai suara'}
+          </button>
         )}
         <button onClick={() => onMove('up')}>Naik</button>
         <button onClick={() => onMove('down')}>Turun</button>

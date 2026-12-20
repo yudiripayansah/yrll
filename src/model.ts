@@ -13,7 +13,10 @@ export const MAX_SLIDES = 20;
 interface Base { id: string; x: number; y: number; width: number; height: number; rotation: number }
 // blobId '' = empty slot from a template, drawn as `scene` with `hint` ("what goes here").
 // crop = source-pixel area shown in the frame.
-export interface PhotoLayer extends Base { type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string }
+// video: the blob is a video (plays in the editor, exports as MP4); muted: leave its sound out of the export.
+export interface PhotoLayer extends Base {
+  type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean;
+}
 export interface Crop { x: number; y: number; width: number; height: number }
 export interface TextLayer extends Base {
   type: 'text'; text: string; fontFamily: string; fontSize: number; fill: string; align: 'left' | 'center' | 'right';

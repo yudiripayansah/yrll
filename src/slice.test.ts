@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { canvasSize, newProject, setAspect, setSlides } from './model';
-import { exportSlides, fileName, sliceRects } from './slice';
+import { exportSlides, fileName, sliceRects, videoSlides } from './slice';
+import type { Layer } from './model';
 
 test('3 slides of 4:5 give three 1080x1350 rects side by side', () => {
   expect(sliceRects(newProject())).toEqual([
@@ -52,4 +53,33 @@ test('export is exactly 1080 wide even at awkward display scales, and restores t
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+const vid = (x: number, y: number, width: number, height: number, rotation = 0): Layer =>
+  ({ id: 'v', type: 'photo', blobId: 'b', video: true, x, y, width, height, rotation });
+
+test('videoSlides lists only slides a video touches', () => {
+  const p = { ...newProject(), layers: [vid(1200, 100, 500, 500)] };
+  expect(videoSlides(p)).toEqual([1]);
+});
+
+test('a panorama video crossing seams makes every touched slide a video slide', () => {
+  const p = { ...newProject(), slides: 4, layers: [vid(500, 0, 1800, 1350)] };
+  expect(videoSlides(p)).toEqual([0, 1, 2]);
+});
+
+test('photos, empty slots and videos fully off-canvas make no video slides', () => {
+  const photo: Layer = { id: 'p', type: 'photo', blobId: 'b', x: 0, y: 0, width: 500, height: 500, rotation: 0 };
+  const p = { ...newProject(), layers: [photo, vid(5000, 0, 400, 400), { ...vid(0, 0, 400, 400), blobId: '' }] };
+  expect(videoSlides(p)).toEqual([]);
+});
+
+test('rotation is taken into account (Konva rotates around the top-left corner)', () => {
+  // 400x200 rotated 90° clockwise around (1000, 100) spans x=800..1000: slide 0 only.
+  const p = { ...newProject(), layers: [vid(1000, 100, 400, 200, 90)] };
+  expect(videoSlides(p)).toEqual([0]);
+});
+
+test('fileName takes the extension', () => {
+  expect(fileName('Trip', 0, 'mp4')).toBe('trip-01.mp4');
 });

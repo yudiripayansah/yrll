@@ -33,7 +33,7 @@ input[type='number'] { width: 76px; }
 .dialog { background: #fff; color: #1c1c1e; font-weight: 400; border-radius: 16px; padding: 16px; width: min(720px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 12px; }
 .dialog p { margin: 0; text-align: center; color: #636366; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; }
-.thumbs img { height: 220px; border-radius: 6px; scroll-snap-align: start; }
+.thumbs img, .thumbs video { height: 220px; border-radius: 6px; scroll-snap-align: start; }
 
 .home { max-width: 860px; margin: 0 auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

@@ -1,4 +1,4 @@
-import type Konva from 'konva';
+import Konva from 'konva';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Ellipse, Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
 import { fontsReady } from './fonts';
@@ -29,6 +29,45 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
 function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
   const img = usePhoto(layer.blobId);
   return <KImage {...props} height={layer.height} image={img} crop={layer.crop} />;
+}
+
+// Video layer: a muted, looping <video> drawn by Konva; an animation redraws the layer each frame.
+// The export decodes its own frames (videoExport.ts), so playback here is preview only.
+function useVideo(blobId: string): HTMLVideoElement | undefined {
+  const [loaded, setLoaded] = useState<{ id: string; v: HTMLVideoElement }>();
+  useEffect(() => {
+    let alive = true;
+    let url: string | undefined;
+    const v = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, autoplay: true });
+    getBlob(blobId).then(b => {
+      if (!b || !alive) return;
+      url = URL.createObjectURL(b);
+      v.onloadeddata = () => alive && setLoaded({ id: blobId, v });
+      v.src = url;
+      v.play().catch(() => {}); // autoplay may wait for a tap on some phones; the first frame still shows
+    });
+    return () => {
+      alive = false;
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [blobId]);
+  return loaded?.id === blobId ? loaded.v : undefined;
+}
+
+function VideoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
+  const v = useVideo(layer.blobId);
+  const ref = useRef<Konva.Image>(null);
+  useEffect(() => {
+    const layerNode = ref.current?.getLayer();
+    if (!v || !layerNode) return;
+    const anim = new Konva.Animation(() => {}, layerNode);
+    anim.start();
+    return () => { anim.stop(); };
+  }, [v]);
+  return <KImage ref={ref} {...props} height={layer.height} image={v} crop={layer.crop} />;
 }
 
 // Empty template slot: an illustration of what fits there plus a hint pill.
@@ -169,6 +208,8 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
                 fontStyle={l.fontStyle ?? 'normal'} letterSpacing={l.letterSpacing ?? 0} fill={l.fill} align={l.align} />
             ) : l.type === 'shape' ? (
               <ShapeNode key={l.id} {...common(l)} layer={l} />
+            ) : l.blobId && l.video ? (
+              <VideoNode key={l.id} {...common(l)} layer={l} />
             ) : l.blobId ? (
               <PhotoNode key={l.id} {...common(l)} layer={l} />
             ) : (

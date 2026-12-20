@@ -10,6 +10,21 @@ import { canShareFiles, downloadAll, shareOrDownload } from './share';
 import { exportSlides } from './slice';
 import { downscaleImage, loadProject, putBlob, saveProject } from './store';
 
+// Photos are shrunk to <= 8MP; videos are kept as-is (their size is checked by mediabunny).
+async function importMedia(f: File): Promise<{ blob: Blob; w: number; h: number; video: boolean }> {
+  if (f.type.startsWith('video/')) {
+    const { videoInfo, MAX_VIDEO_SECONDS } = await import('./videoExport');
+    const info = await videoInfo(f);
+    if (info.duration > MAX_VIDEO_SECONDS) alert(`Video ${Math.round(info.duration)} detik. Instagram hanya menerima ${MAX_VIDEO_SECONDS} detik per slide, jadi hasil ekspor dipotong di detik ${MAX_VIDEO_SECONDS}.`);
+    return { blob: f, w: info.width, h: info.height, video: true };
+  }
+  const blob = await downscaleImage(f);
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const out = { blob, w: bmp.width, h: bmp.height, video: false };
+  bmp.close();
+  return out;
+}
+
 function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files]);
   const close = () => { urls.forEach(u => URL.revokeObjectURL(u)); onClose(); };
@@ -17,9 +32,11 @@ function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }
     <div className="overlay" role="dialog" aria-label="Hasil ekspor">
       <div className="dialog">
         <div className="thumbs">
-          {urls.map((u, i) => <img key={u} src={u} alt={`Slide ${i + 1}`} />)}
+          {urls.map((u, i) => files[i].type.startsWith('video/')
+            ? <video key={u} src={u} muted loop autoPlay playsInline controls aria-label={`Slide ${i + 1} (video)`} />
+            : <img key={u} src={u} alt={`Slide ${i + 1}`} />)}
         </div>
-        <p>{files.length} gambar siap. Urutannya sudah sesuai slide.</p>
+        <p>{files.length} file siap. Urutannya sudah sesuai slide.</p>
         <div className="row tools">
           {canShareFiles(files) && <button className="primary" onClick={() => shareOrDownload(files)}>Bagikan</button>}
           <button onClick={() => downloadAll(files)}>Unduh semua</button>
@@ -93,15 +110,12 @@ export function EditorPage({ projectId }: { projectId: string }) {
   };
 
   const addPhotos = async (files: FileList) => {
-    setBusy('Mengimpor foto…');
+    setBusy('Mengimpor…');
     try {
       const start = visibleSlide();
       const layers: Layer[] = [];
       for (const [k, f] of [...files].entries()) {
-        const blob = await downscaleImage(f);
-        const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-        const { width: bw, height: bh } = bmp;
-        bmp.close();
+        const { blob, w: bw, h: bh, video } = await importMedia(f);
         // Panorama (much wider than one slide): cover the whole strip — the seamless case.
         // Otherwise cover one slide, one photo per slide (photo dump).
         const pano = bw / bh >= 1.5 * (slide.w / slide.h);
@@ -109,14 +123,14 @@ export function EditorPage({ projectId }: { projectId: string }) {
         const cover = Math.max(area.w / bw, slide.h / bh);
         const width = bw * cover, height = bh * cover;
         layers.push({
-          id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0,
+          id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0, ...(video && { video }),
           width, height, x: area.x + (area.w - width) / 2, y: (slide.h - height) / 2,
         });
       }
       update(p => ({ ...p, layers: [...p.layers, ...layers] }));
       setSelectedId(layers.at(-1)?.id ?? null);
     } catch (e) {
-      alert(`Foto gagal diimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+      alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
     } finally {
       setBusy('');
     }
@@ -137,16 +151,14 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const replacePhoto = async (file: File) => {
     const target = project.layers.find(l => l.id === selectedId);
     if (target?.type !== 'photo') return;
-    setBusy('Mengimpor foto…');
+    setBusy('Mengimpor…');
     try {
-      const blob = await downscaleImage(file);
-      const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-      const crop = coverCrop(bmp.width, bmp.height, target.width, target.height);
-      bmp.close();
+      const { blob, w, h, video } = await importMedia(file);
+      const crop = coverCrop(w, h, target.width, target.height);
       const blobId = await putBlob(blob);
-      changeLayer(target.id, { blobId, crop });
+      changeLayer(target.id, { blobId, crop, video });
     } catch (e) {
-      alert(`Foto gagal diimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+      alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
     } finally {
       setBusy('');
     }
@@ -156,7 +168,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
     setSelectedId(null);
     setBusy('Mengekspor…');
     try {
-      setExported(await exportSlides(stageRef.current!, project));
+      setExported(await exportSlides(stageRef.current!, project, setBusy));
     } catch (e) {
       alert(`Ekspor gagal: ${(e as Error).message}`);
     } finally {
@@ -208,13 +220,13 @@ export function EditorPage({ projectId }: { projectId: string }) {
           />
         )}
         <div className="row tools">
-          <button onClick={() => fileRef.current?.click()}>+ Foto</button>
+          <button onClick={() => fileRef.current?.click()}>+ Foto/Video</button>
           <button onClick={addText}>+ Teks</button>
           <button onClick={addShape}>+ Bentuk</button>
           <button className="primary" onClick={doExport}>Ekspor</button>
         </div>
-        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
-        <input ref={replaceRef} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) replacePhoto(f); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
+        <input ref={replaceRef} type="file" accept="image/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) replacePhoto(f); e.target.value = ''; }} />
       </footer>
       {exported && <ExportDialog files={exported} onClose={() => setExported(null)} />}
       {busy && <div className="overlay">{busy}</div>}
