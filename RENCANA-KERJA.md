@@ -294,7 +294,9 @@ Keputusan:
 - **116 template** dalam 17 kategori, tiap kategori punya gaya visual sendiri; 16 template panjang (10–31 slide). Batas slide **35** (Instagram 20, TikTok lebih); tombol Duplikat/Hapus slide.
 - **Fase 1.6 selesai:** video di kanvas dan slot; slide berisi video diekspor jadi MP4 (sinkron, dengan audio).
 - **Fase 2 selesai:** undo/redo, filter foto/video (6 preset + slider), snap ke tepi/tengah slide, zoom/geser foto di bingkai template, stiker emoji + PNG transparan, backup/impor `.yrll`. Font self-host sudah ada sejak template.
-- **Belum:** Fase 1.5 (Vercel), 1.7 (login + sync), 3–5 (Tauri) — butuh akun kamu / install Rust, menunggu persetujuan.
+- **Fase 3 selesai (macOS):** `npm run tauri build` → `src-tauri/target/release/bundle/macos/yrll.app` dan `.dmg`. Mode dev: `npm run tauri dev`. Di aplikasi desktop, "Unduh semua"/Backup menyimpan ke folder yang kamu pilih. Build Windows butuh mesin Windows atau CI.
+- **Logo & ikon:** tiga slide yang membentuk wajah tersenyum (senyumnya menyambung melewati batas slide). Sumber: `public/favicon.svg`, `src-tauri/app-icon.svg`.
+- **Ditunda atas permintaan kamu (dikerjakan paling akhir):** Fase 1.5 (Vercel), 1.7 (login + sync), 4 (Android), 5 (iOS).
 - Keputusan selama pengerjaan dicatat di `.superpowers/sdd/RENCANA-KERJA/progress.md` (baris `Ruling:`).
 
 ## Fase berikutnya (garis besar — tiap fase dibuat rencana detailnya sendiri saat akan dimulai)
@@ -323,7 +325,7 @@ Keputusan:
 - Self-host beberapa Google Fonts (`@fontsource/*`).
 - Ekspor/impor proyek sebagai file `.yrll` (zip JSON + foto) untuk backup dan pindah perangkat.
 
-### Fase 3 — Aplikasi desktop dengan Tauri 2 (±1–2 hari)
+### Fase 3 — Aplikasi desktop dengan Tauri 2 ✅ (macOS)
 - Install Rust (`rustup`), `npm i -D @tauri-apps/cli`, `npx tauri init` → folder `src-tauri/`.
 - Buat `src/platform.ts`: kalau `'__TAURI_INTERNALS__' in window`, simpan file lewat `@tauri-apps/plugin-dialog` + `plugin-fs`; kalau tidak, pakai `shareOrDownload`.
 - Build `.dmg` (macOS) dan `.msi` (Windows). Build Windows perlu mesin Windows atau CI GitHub Actions (`tauri-action`).
@@ -348,6 +350,6 @@ Keputusan:
 | Fase 1.6 Video | ✅ selesai |
 | Fase 1.7 Login + sync | 3–4 hari |
 | Fase 2 | ✅ selesai |
-| Fase 3 | 1–2 hari |
+| Fase 3 | ✅ selesai (macOS) |
 | Fase 4 | 1–2 hari |
 | Fase 5 | 1–2 hari |
