@@ -139,7 +139,7 @@ export function ProjectList() {
         <h2>Template</h2>
         <label className="search">
           <Search size={18} aria-hidden="true" />
-          <input ref={searchRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari template… mis. sepatu, ultah, liburan" aria-label="Cari template" />
+          <input ref={searchRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari: sepatu, ultah, liburan…" aria-label="Cari template" />
         </label>
         <div className="chips" role="group" aria-label="Kategori template">
           <button className={cat ? '' : 'on'} aria-pressed={!cat} onClick={() => setCat(null)}>Semua <small>{TEMPLATES.length}</small></button>
