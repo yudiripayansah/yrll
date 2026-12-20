@@ -68,6 +68,8 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const project = hist && hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
+  const busyRef = useRef('');
+  useEffect(() => { busyRef.current = busy; }, [busy]); // the key handler must not undo while an export/import reads the project
   const [stickers, setStickers] = useState(false);
   const [exported, setExported] = useState<File[] | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -112,7 +114,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   // Cmd/Ctrl+Z undo, Shift+Cmd/Ctrl+Z or Ctrl+Y redo. Text fields keep their own undo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (!(e.metaKey || e.ctrlKey) || busyRef.current || (e.target as HTMLElement).closest('input:not([type=range]), textarea, select')) return;
       const k = e.key.toLowerCase();
       if (k === 'z' || k === 'y') {
         e.preventDefault();

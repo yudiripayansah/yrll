@@ -63,3 +63,17 @@ test('backup round trip: a copy with its own blobs, so deleting one never breaks
 test('importBackup rejects a file that is not a backup', async () => {
   await expect(importBackup(new Blob(['hello world']))).rejects.toThrow('Bukan file backup yrll');
 });
+
+test('importBackup rejects a truncated backup instead of saving broken photos', async () => {
+  const b = await putBlob(new Blob(['0123456789'], { type: 'image/jpeg' }));
+  const file = await exportBackup({ ...newProject('cut'), layers: [photo(b)] });
+  await expect(importBackup(file.slice(0, file.size - 3))).rejects.toThrow('rusak');
+  await expect(importBackup(new Blob(['YRLL'])) ).rejects.toThrow('Bukan file backup yrll');
+});
+
+test('importBackup rejects a header without a valid project', async () => {
+  const head = new TextEncoder().encode(JSON.stringify({ project: { name: 'x', aspect: 'nope', layers: [] }, blobs: [] }));
+  const len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, head.length, true);
+  await expect(importBackup(new Blob(['YRLL1', len, head]))).rejects.toThrow('rusak');
+});

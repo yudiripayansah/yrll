@@ -62,7 +62,8 @@ export function ProjectList() {
         <h1>yrll</h1>
         <label className="button">
           Impor backup
-          <input type="file" accept=".yrll" hidden onChange={async e => {
+          {/* no accept filter: iOS greys out unknown extensions; the file's magic bytes are checked instead */}
+          <input type="file" hidden onChange={async e => {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;

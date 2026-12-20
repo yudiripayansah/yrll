@@ -1,5 +1,5 @@
 import { createStore, del, delMany, get, getMany, keys, set } from 'idb-keyval';
-import { fitPixels, uid, type Project } from './model';
+import { fitPixels, SLIDE_SIZES, uid, type Project } from './model';
 
 const db = createStore('yrll', 'kv');
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
@@ -70,9 +70,15 @@ export async function exportBackup(p: Project): Promise<File> {
 
 export async function importBackup(file: Blob): Promise<Project> {
   const head = new Uint8Array(await file.slice(0, 9).arrayBuffer());
-  if (new TextDecoder().decode(head.slice(0, 5)) !== MAGIC) throw new Error('Bukan file backup yrll');
+  if (head.length < 9 || new TextDecoder().decode(head.slice(0, 5)) !== MAGIC) throw new Error('Bukan file backup yrll');
+  const broken = new Error('File backup rusak atau tidak lengkap');
   const n = new DataView(head.buffer).getUint32(5, true);
-  const { project, blobs } = JSON.parse(await file.slice(9, 9 + n).text()) as { project: Project; blobs: { id: string; type: string; size: number }[] };
+  if (n > file.size - 9) throw broken;
+  let parsed: { project: Project; blobs: { id: string; type: string; size: number }[] };
+  try { parsed = JSON.parse(await file.slice(9, 9 + n).text()); } catch { throw broken; }
+  const { project, blobs } = parsed;
+  if (!project || !Array.isArray(project.layers) || !(project.aspect in SLIDE_SIZES) || !Array.isArray(blobs)
+    || blobs.reduce((sum, b) => sum + b.size, 0) !== file.size - 9 - n) throw broken;
   // New ids everywhere: the copy must not share blobs with an original still on this device.
   const map = new Map<string, string>();
   let at = 9 + n;
