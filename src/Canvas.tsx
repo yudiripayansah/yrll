@@ -2,7 +2,7 @@ import Konva from 'konva';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Ellipse, Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
 import { fontsReady } from './fonts';
-import { canvasSize, cssFilter, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
+import { canvasSize, cssFilter, displayPixelRatio, SLIDE_SIZES, snapOffset, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
 import { sceneCanvas } from './scenes';
 import { getBlob } from './store';
 
@@ -185,6 +185,11 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
     preventDefault: !coarse || l.id === selectedId,
     onMouseDown: () => onSelect(l.id),
     onTap: () => onSelect(l.id),
+    onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
+      const n = e.target;
+      const { dx, dy } = snapOffset(project, n.getClientRect({ relativeTo: n.getStage()! }), 8 / scale);
+      if (dx || dy) n.position({ x: n.x() + dx, y: n.y() + dy });
+    },
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onChange(l.id, { x: e.target.x(), y: e.target.y() }),
     onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
       const n = e.target;

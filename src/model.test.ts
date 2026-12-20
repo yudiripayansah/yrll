@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
+import { snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -127,5 +127,18 @@ describe('cssFilter', () => {
   });
   test('presets are valid filters', () => {
     for (const p of FILTER_PRESETS) expect(cssFilter(p.filter)).not.toMatch(/NaN|undefined/);
+  });
+});
+
+describe('snapOffset', () => {
+  const p = newProject('x'); // 3 slides of 1080x1350
+  test('left edge near a slide edge snaps onto it', () => {
+    expect(snapOffset(p, { x: 1086, y: 300, width: 200, height: 200 }, 10)).toEqual({ dx: -6, dy: 0 });
+  });
+  test('centre snaps to the slide centre, both axes', () => {
+    expect(snapOffset(p, { x: 437, y: 578, width: 200, height: 200 }, 10)).toEqual({ dx: 3, dy: -3 });
+  });
+  test('nothing within tolerance: no move', () => {
+    expect(snapOffset(p, { x: 300, y: 300, width: 100, height: 100 }, 10)).toEqual({ dx: 0, dy: 0 });
   });
 });

@@ -139,3 +139,17 @@ export function fitPixels(w: number, h: number, maxPx = 8e6): { w: number; h: nu
   const k = Math.min(1, Math.sqrt(maxPx / (w * h)));
   return { w: Math.round(w * k), h: Math.round(h * k) };
 }
+
+// Dragging: pull a layer's edges/centre onto slide edges and slide centres when within `tol` px.
+export function snapOffset(p: Project, b: { x: number; y: number; width: number; height: number }, tol: number) {
+  const { w, h } = SLIDE_SIZES[p.aspect];
+  const xs = Array.from({ length: p.slides * 2 + 1 }, (_, k) => (k * w) / 2);
+  const ys = [0, h / 2, h];
+  const best = (start: number, size: number, lines: number[]) => {
+    let d = 0, min = tol + 1;
+    for (const at of [start, start + size / 2, start + size])
+      for (const l of lines) if (Math.abs(l - at) < min) { min = Math.abs(l - at); d = l - at; }
+    return min <= tol ? d : 0;
+  };
+  return { dx: best(b.x, b.width, xs), dy: best(b.y, b.height, ys) };
+}
