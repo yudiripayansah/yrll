@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
 import { CATEGORIES, fromTemplate, TEMPLATES, type Template } from './templates';
 import { sceneCanvas, type Scene } from './scenes';
-import { deleteProject, gcBlobs, listProjects, requestPersist, saveProject } from './store';
+import { downloadAll } from './share';
+import { deleteProject, exportBackup, gcBlobs, importBackup, listProjects, loadProject, requestPersist, saveProject } from './store';
 
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
 
@@ -59,6 +60,15 @@ export function ProjectList() {
     <div className="home">
       <header className="home-head">
         <h1>yrll</h1>
+        <label className="button">
+          Impor backup
+          <input type="file" accept=".yrll" hidden onChange={async e => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            try { location.hash = `#/p/${(await importBackup(f)).id}`; } catch (err) { alert((err as Error).message); }
+          }} />
+        </label>
         <button className="primary" onClick={() => openNew(newProject())}>+ Proyek kosong</button>
       </header>
       {!!items?.length && (
@@ -71,6 +81,13 @@ export function ProjectList() {
                 <strong>{p.name || 'Untitled'}</strong>
                 <span className="muted">{new Date(p.updatedAt).toLocaleString()}</span>
               </a>
+              <button
+                aria-label={`Backup ${p.name}`}
+                title="Simpan proyek + foto/video ke satu file .yrll (untuk pindah device)"
+                onClick={async () => { const full = await loadProject(p.id); if (full) downloadAll([await exportBackup(full)]); }}
+              >
+                Backup
+              </button>
               <button
                 className="danger"
                 aria-label={`Hapus ${p.name}`}

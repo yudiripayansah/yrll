@@ -2,7 +2,7 @@
 html, body, #root { height: 100%; margin: 0; }
 body { font-family: system-ui, sans-serif; background: #f3f3f5; color: #1c1c1e; -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font: inherit; }
-button { padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 8px; background: #fff; cursor: pointer; }
+button, label.button { padding: 8px 12px; border: 1px solid #d1d1d6; border-radius: 8px; background: #fff; cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: default; }
 button.on { background: #1c1c1e; color: #fff; }
 button.primary { background: #ff2d78; border-color: #ff2d78; color: #fff; font-weight: 600; }
@@ -56,3 +56,4 @@ input[type='number'] { width: 76px; }
 .slider { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .slider input { flex: 1; }
 .stickers button { font-size: 26px; padding: 4px 8px; min-width: 0; }
+.home-head h1 { margin-right: auto; }

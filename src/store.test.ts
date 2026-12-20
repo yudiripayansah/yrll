@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
 import { newProject, type Project } from './model';
-import { deleteProject, gcBlobs, getBlob, listProjects, loadProject, putBlob, saveProject } from './store';
+import { exportBackup, importBackup, deleteProject, gcBlobs, getBlob, listProjects, loadProject, putBlob, saveProject } from './store';
 
 const photo = (blobId: string) => ({ id: blobId + '-l', type: 'photo' as const, blobId, x: 0, y: 0, width: 10, height: 10, rotation: 0 });
 
@@ -40,4 +40,26 @@ test('gcBlobs deletes only blobs no saved project references', async () => {
   await gcBlobs();
   expect(await getBlob(used)).toBeDefined();
   expect(await getBlob(orphan)).toBeUndefined();
+});
+
+test('backup round trip: a copy with its own blobs, so deleting one never breaks the other', async () => {
+  const b = await putBlob(new Blob(['photo-bytes'], { type: 'image/jpeg' }));
+  const p: Project = { ...newProject('trip'), layers: [photo(b), photo('')] };
+  await saveProject(p);
+  const file = await exportBackup(p);
+  const copy = await importBackup(file);
+  expect(copy.id).not.toBe(p.id);
+  expect(copy.name).toBe('trip');
+  const nb = (copy.layers[0] as { blobId: string }).blobId;
+  expect(nb).not.toBe(b);
+  expect((copy.layers[1] as { blobId: string }).blobId).toBe(''); // empty slot stays empty
+  await deleteProject(p.id);
+  const got = await getBlob(nb);
+  expect(await got!.text()).toBe('photo-bytes');
+  expect(got!.type).toBe('image/jpeg');
+  expect(await loadProject(copy.id)).toEqual(copy);
+});
+
+test('importBackup rejects a file that is not a backup', async () => {
+  await expect(importBackup(new Blob(['hello world']))).rejects.toThrow('Bukan file backup yrll');
 });

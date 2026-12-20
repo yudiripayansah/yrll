@@ -53,3 +53,37 @@ export async function gcBlobs(): Promise<void> {
 }
 
 export const requestPersist = async () => (await navigator.storage?.persist?.()) ?? false;
+
+// Backup file (.yrll): "YRLL1" + u32 header length + JSON header + the raw photo/video bytes.
+// Raw bytes, not base64, so a video backup is not a third bigger.
+const MAGIC = 'YRLL1';
+
+export async function exportBackup(p: Project): Promise<File> {
+  const ids = [...new Set(p.layers.flatMap(l => (l.type === 'photo' && l.blobId ? [l.blobId] : [])))];
+  const blobs = (await Promise.all(ids.map(async id => ({ id, blob: await getBlob(id) })))).filter(b => b.blob) as { id: string; blob: Blob }[];
+  const header = new TextEncoder().encode(JSON.stringify({ project: p, blobs: blobs.map(b => ({ id: b.id, type: b.blob.type, size: b.blob.size })) }));
+  const len = new Uint8Array(4);
+  new DataView(len.buffer).setUint32(0, header.length, true);
+  const name = (p.name.replace(/[^\w\- ]+/g, '').trim() || 'proyek') + '.yrll';
+  return new File([MAGIC, len, header, ...blobs.map(b => b.blob)], name, { type: 'application/octet-stream' });
+}
+
+export async function importBackup(file: Blob): Promise<Project> {
+  const head = new Uint8Array(await file.slice(0, 9).arrayBuffer());
+  if (new TextDecoder().decode(head.slice(0, 5)) !== MAGIC) throw new Error('Bukan file backup yrll');
+  const n = new DataView(head.buffer).getUint32(5, true);
+  const { project, blobs } = JSON.parse(await file.slice(9, 9 + n).text()) as { project: Project; blobs: { id: string; type: string; size: number }[] };
+  // New ids everywhere: the copy must not share blobs with an original still on this device.
+  const map = new Map<string, string>();
+  let at = 9 + n;
+  for (const b of blobs) {
+    map.set(b.id, await putBlob(file.slice(at, at + b.size, b.type)));
+    at += b.size;
+  }
+  const copy: Project = {
+    ...project, id: uid(), updatedAt: Date.now(),
+    layers: project.layers.map(l => (l.type === 'photo' && l.blobId ? { ...l, blobId: map.get(l.blobId) ?? '' } : l)),
+  };
+  await saveProject(copy);
+  return copy;
+}
