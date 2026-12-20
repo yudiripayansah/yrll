@@ -126,11 +126,13 @@ export interface CanvasProps {
   project: Project;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  onActivate?: (id: string) => void; // a tap/click without a drag (opens the picker on an empty slot)
+  onViewSlide?: (i: number) => void; // the slide in the middle of the view after a scroll
   onChange: (layerId: string, patch: Partial<Layer>) => void;
   stageRef: RefObject<Konva.Stage | null>;
 }
 
-export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: CanvasProps) {
+export function Canvas({ project, selectedId, onSelect, onActivate, onViewSlide, onChange, stageRef }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -184,7 +186,8 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
     draggable: !coarse || l.id === selectedId,
     preventDefault: !coarse || l.id === selectedId,
     onMouseDown: () => onSelect(l.id),
-    onTap: () => onSelect(l.id),
+    onTap: () => { onSelect(l.id); onActivate?.(l.id); },
+    onClick: () => onActivate?.(l.id),
     onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => {
       const n = e.target;
       const { dx, dy } = snapOffset(project, n.getClientRect({ relativeTo: n.getStage()! }), 8 / scale);
@@ -203,7 +206,10 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
   });
 
   return (
-    <div ref={wrapRef} className="canvas-wrap">
+    <div ref={wrapRef} className="canvas-wrap" onScroll={e => {
+      const el = e.currentTarget;
+      if (el.scrollWidth > el.clientWidth) onViewSlide?.(Math.min(project.slides - 1, Math.floor((el.scrollLeft + el.clientWidth / 2) / (slide.w * scale))));
+    }}>
       <Stage
         ref={stageRef}
         width={w * scale}

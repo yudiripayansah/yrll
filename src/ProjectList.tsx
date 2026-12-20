@@ -1,3 +1,7 @@
+import {
+  Archive, Baby, Bot, Cake, Clapperboard, Dumbbell, Footprints, GraduationCap, Heart, ImagePlus, LayoutGrid, Megaphone, PawPrint, Plane,
+  Plus, Send, Shirt, Store, Trash2, TrendingUp, Upload, Users, Utensils, type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
 import { CATEGORIES, fromTemplate, TEMPLATES, type Template } from './templates';
@@ -49,19 +53,29 @@ function TemplateThumb({ t }: { t: Template }) {
   );
 }
 
+const CAT_ICON: Record<string, LucideIcon> = {
+  'Dasar': LayoutGrid, 'Jalan-jalan': Plane, 'Kuliner': Utensils, 'Jualan makanan': Store, 'Jualan sepatu': Footprints,
+  'Jualan baju': Shirt, 'Promosi produk': Megaphone, 'Action figure': Bot, 'Masa kecil': Baby, 'Ulang tahun': Cake,
+  'Anniversary': Heart, 'Bareng teman': Users, 'Review film': Clapperboard, 'Marketing': TrendingUp, 'Wisuda': GraduationCap,
+  'Hewan peliharaan': PawPrint, 'Olahraga': Dumbbell,
+};
+
+const when = (t: number) => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 export function ProjectList() {
   const [items, setItems] = useState<Meta[] | null>(null);
   const [cat, setCat] = useState<string | null>(null);
   const refresh = () => listProjects().then(setItems);
   // No editor is open here, so orphaned photo blobs can be cleaned safely.
   useEffect(() => { refresh(); gcBlobs(); }, []);
+  const shown = TEMPLATES.filter(t => !cat || t.category === cat);
 
   return (
     <div className="home">
       <header className="home-head">
         <h1 className="logo"><img src="/favicon.svg" alt="" width={40} height={40} />yrll</h1>
-        <label className="button">
-          Impor backup
+        <label className="button ghost">
+          <Upload size={18} />Impor backup
           {/* no accept filter: iOS greys out unknown extensions; the file's magic bytes are checked instead */}
           <input type="file" hidden onChange={async e => {
             const f = e.target.files?.[0];
@@ -70,51 +84,63 @@ export function ProjectList() {
             try { location.hash = `#/p/${(await importBackup(f)).id}`; } catch (err) { alert((err as Error).message); }
           }} />
         </label>
-        <button className="primary" onClick={() => openNew(newProject())}>+ Proyek kosong</button>
       </header>
-      {!!items?.length && (
-      <section>
-        <h2>Proyek kamu</h2>
-        <ul className="projects">
-          {items?.map(p => (
-            <li key={p.id}>
-              <a href={`#/p/${p.id}`}>
-                <strong>{p.name || 'Untitled'}</strong>
-                <span className="muted">{new Date(p.updatedAt).toLocaleString()}</span>
-              </a>
-              <button
-                aria-label={`Backup ${p.name}`}
-                title="Simpan proyek + foto/video ke satu file .yrll (untuk pindah device)"
-                onClick={async () => { const full = await loadProject(p.id); if (full) downloadAll([await exportBackup(full)]); }}
-              >
-                Backup
-              </button>
-              <button
-                className="danger"
-                aria-label={`Hapus ${p.name}`}
-                onClick={async () => {
-                  if (!confirm(`Hapus "${p.name}"? Foto di dalamnya ikut terhapus.`)) return;
-                  await deleteProject(p.id);
-                  refresh();
-                }}
-              >
-                Hapus
-              </button>
-            </li>
-          ))}
-        </ul>
+
+      <section className="start">
+        <h2>Mau bikin post apa hari ini?</h2>
+        {items && !items.length && (
+          <ol className="steps">
+            <li><LayoutGrid size={20} /><span><b>Pilih template</b> di bawah</span></li>
+            <li><ImagePlus size={20} /><span><b>Ketuk kotak bergaris</b> untuk isi foto</span></li>
+            <li><Send size={20} /><span><b>Kirim</b> ke Instagram atau TikTok</span></li>
+          </ol>
+        )}
+        <div className="start-actions">
+          <a className="button primary big" href="#templates"><LayoutGrid size={20} />Pilih template</a>
+          <button className="big" onClick={() => openNew(newProject())}><Plus size={20} />Mulai dari kosong</button>
+        </div>
       </section>
+
+      {!!items?.length && (
+        <section>
+          <h2>Lanjutkan</h2>
+          <ul className="projects">
+            {items.map(p => (
+              <li key={p.id}>
+                <a href={`#/p/${p.id}`}>
+                  <strong>{p.name || 'Tanpa judul'}</strong>
+                  <span className="muted">{when(p.updatedAt)}</span>
+                </a>
+                <div className="row">
+                  <button className="mini" title="Simpan proyek + foto/video ke satu file .yrll (untuk pindah device)"
+                    onClick={async () => { const full = await loadProject(p.id); if (full) downloadAll([await exportBackup(full)]); }}>
+                    <Archive size={16} />Backup
+                  </button>
+                  <button className="mini danger" aria-label={`Hapus ${p.name}`} onClick={async () => {
+                    if (!confirm(`Hapus "${p.name}"? Foto di dalamnya ikut terhapus.`)) return;
+                    await deleteProject(p.id);
+                    refresh();
+                  }}>
+                    <Trash2 size={16} />Hapus
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      <section>
-        <h2>Mulai dari template</h2>
-        <div className="chips">
-          <button className={cat ? '' : 'on'} onClick={() => setCat(null)}>Semua ({TEMPLATES.length})</button>
-          {CATEGORIES.map(c => (
-            <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>
-          ))}
+
+      <section id="templates">
+        <h2>Template</h2>
+        <div className="chips" role="group" aria-label="Kategori template">
+          <button className={cat ? '' : 'on'} aria-pressed={!cat} onClick={() => setCat(null)}>Semua <small>{TEMPLATES.length}</small></button>
+          {CATEGORIES.map(c => {
+            const Icon = CAT_ICON[c] ?? LayoutGrid;
+            return <button key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}><Icon size={16} />{c}</button>;
+          })}
         </div>
         <ul className="templates">
-          {TEMPLATES.filter(t => !cat || t.category === cat).map(t => (
+          {shown.map(t => (
             <li key={t.name}>
               <button onClick={() => openNew(fromTemplate(t))}>
                 <TemplateThumb t={t} />

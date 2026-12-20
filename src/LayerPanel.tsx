@@ -1,94 +1,171 @@
+import {
+  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Check, Crop, Image as ImageIcon, Italic, Layers, Palette,
+  Replace, Shapes, SlidersHorizontal, Trash2, Type, Volume2, VolumeX, type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { FONTS } from './fonts';
-import { cropParams, FILTER_DEFAULTS, FILTER_PRESETS, panZoomCrop, type Filter, type PanZoom, type PhotoLayer, type Layer, type ShapeLayer, type TextLayer } from './model';
+import { cropParams, FILTER_DEFAULTS, FILTER_PRESETS, panZoomCrop, type Filter, type Layer, type PanZoom, type PhotoLayer, type ShapeLayer, type TextLayer } from './model';
 
 const SLIDERS: [keyof Filter, string, number][] = [['brightness', 'Kecerahan', 200], ['contrast', 'Kontras', 200], ['saturate', 'Saturasi', 200], ['sepia', 'Hangat', 100]];
 
-export function LayerPanel(props: {
+// A round tool chip in its tool colour with the label under it: the same shape for every action in the app.
+export function Tool({ icon: Icon, label, tone, on, danger, ...rest }: {
+  icon: LucideIcon; label: string; tone?: string; on?: boolean; danger?: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button className={`tool${on ? ' on' : ''}${danger ? ' danger' : ''}`} data-tone={tone} aria-pressed={on} {...rest}>
+      <span className="chip"><Icon size={22} strokeWidth={2.2} /></span>
+      {label}
+    </button>
+  );
+}
+
+type Pane = 'filter' | 'crop' | 'order' | 'font' | 'color' | null;
+
+// The sheet that replaces the dock while a layer is selected: what it is, its tools, one open pane.
+export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, onDone }: {
   layer: Layer;
   onChange: (patch: Partial<Layer>) => void;
   onMove: (dir: 'up' | 'down') => void;
   onRemove: () => void;
   onReplacePhoto: () => void;
+  onDone: () => void;
 }) {
-  const { layer, onChange, onMove, onRemove, onReplacePhoto } = props;
+  const [pane, setPane] = useState<Pane>(null);
+  const toggle = (p: Pane) => setPane(cur => (cur === p ? null : p));
   const t = (patch: Partial<TextLayer>) => onChange(patch);
   const sh = (patch: Partial<ShapeLayer>) => onChange(patch);
+  const empty = layer.type === 'photo' && !layer.blobId;
+  const [Icon, title, tone] = layer.type === 'text' ? [Type, 'Teks', 'text'] as const
+    : layer.type === 'shape' ? [Shapes, 'Bentuk', 'shape'] as const
+    : [ImageIcon, empty ? 'Kotak foto kosong' : layer.video ? 'Video' : 'Foto', 'photo'] as const;
+
+  const order = <Tool key="order" icon={Layers} label="Urutan" on={pane === 'order'} onClick={() => toggle('order')} />;
+  const del = <Tool key="del" icon={Trash2} label="Hapus" danger onClick={onRemove} />;
+
   return (
-    <div className="panel">
+    <section className="sheet" aria-label={`Atur ${title.toLowerCase()}`}>
+      <header className="sheet-head">
+        <span className="badge" data-tone={tone}><Icon size={18} strokeWidth={2.4} /></span>
+        <strong>{title}</strong>
+        <button className="done" onClick={onDone}><Check size={18} strokeWidth={2.6} />Selesai</button>
+      </header>
+
       {layer.type === 'text' && (
-        <>
-          <textarea value={layer.text} rows={2} onChange={e => t({ text: e.target.value })} aria-label="Isi teks" />
-          <div className="row">
-            <select value={layer.fontFamily} onChange={e => t({ fontFamily: e.target.value })} aria-label="Font">
-              {FONTS.map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
-            </select>
-            <input key={layer.id} type="number" min={8} max={1000} defaultValue={layer.fontSize} onChange={e => { const v = Number(e.target.value); if (v >= 8) t({ fontSize: Math.min(1000, v) }); }} aria-label="Ukuran font" />
-            <input type="color" value={layer.fill} onChange={e => t({ fill: e.target.value })} aria-label="Warna teks" />
-            <button className={layer.fontStyle === 'bold' ? 'on' : ''} onClick={() => t({ fontStyle: layer.fontStyle === 'bold' ? 'normal' : 'bold' })} aria-label="Tebal"><b>B</b></button>
-            {(['left', 'center', 'right'] as const).map(a => (
-              <button key={a} className={layer.align === a ? 'on' : ''} onClick={() => t({ align: a })}>
-                {a === 'left' ? '⇤' : a === 'center' ? '↔' : '⇥'}
-              </button>
-            ))}
-          </div>
-        </>
+        <textarea className="text-edit" value={layer.text} rows={2} onChange={e => t({ text: e.target.value })} aria-label="Isi teks" />
       )}
-      {layer.type === 'shape' && (
-        <div className="row">
-          <label className="row">Warna <input type="color" value={layer.fill} onChange={e => sh({ fill: e.target.value })} /></label>
-          <label className="row">Transparansi
-            <input type="range" min={0.1} max={1} step={0.05} value={layer.opacity ?? 1} onChange={e => sh({ opacity: Number(e.target.value) })} />
-          </label>
+      {empty && (
+        <div className="slot-call">
+          {layer.hint && <p>{layer.hint}</p>}
+          <button className="primary big" onClick={onReplacePhoto}><ImageIcon size={20} />Isi foto / video</button>
         </div>
       )}
-      {layer.type === 'photo' && layer.blobId && (
-        <>
-          <div className="row chips" role="group" aria-label="Filter">
-            {FILTER_PRESETS.map(p => (
-              <button key={p.name} className={JSON.stringify(p.filter) === JSON.stringify(layer.filter ?? {}) ? 'on' : ''} onClick={() => onChange({ filter: p.filter })}>{p.name}</button>
-            ))}
-          </div>
-          <details>
-            <summary>Atur warna</summary>
-            {SLIDERS.map(([k, label, max]) => (
-              <label key={k} className="slider">
-                {label}
-                <input type="range" min={0} max={max} value={layer.filter?.[k] ?? FILTER_DEFAULTS[k]} onChange={e => onChange({ filter: { ...layer.filter, [k]: Number(e.target.value) } })} />
-              </label>
-            ))}
-          </details>
-          {layer.crop && layer.media && <CropSliders layer={layer} onChange={onChange} />}
-        </>
-      )}
-      {layer.type === 'photo' && !layer.blobId && layer.hint && <p className="hint">💡 {layer.hint}</p>}
-      <div className="row">
-        {layer.type === 'photo' && (
-          <button className="primary" onClick={onReplacePhoto}>{!layer.blobId ? 'Isi foto/video' : layer.video ? 'Ganti video' : 'Ganti foto'}</button>
-        )}
-        {layer.type === 'photo' && layer.video && (
-          <button onClick={() => onChange({ muted: !layer.muted })} aria-label="Suara video di hasil ekspor">
-            {layer.muted ? '🔇 Tanpa suara' : '🔊 Pakai suara'}
-          </button>
-        )}
-        <button onClick={() => onMove('up')}>Naik</button>
-        <button onClick={() => onMove('down')}>Turun</button>
-        <button className="danger" onClick={onRemove}>Hapus</button>
+
+      <div className="tools-row">
+        {layer.type === 'photo' && !empty && <>
+          <Tool icon={Replace} label={layer.video ? 'Ganti video' : 'Ganti foto'} tone="photo" onClick={onReplacePhoto} />
+          <Tool icon={SlidersHorizontal} label="Filter" on={pane === 'filter'} onClick={() => toggle('filter')} />
+          {layer.crop && layer.media && <Tool icon={Crop} label="Posisi" on={pane === 'crop'} onClick={() => toggle('crop')} />}
+          {layer.video && <Tool icon={layer.muted ? VolumeX : Volume2} label={layer.muted ? 'Tanpa suara' : 'Pakai suara'} on={!layer.muted} onClick={() => onChange({ muted: !layer.muted })} />}
+        </>}
+        {layer.type === 'text' && <>
+          <Tool icon={Type} label="Huruf" on={pane === 'font'} onClick={() => toggle('font')} />
+          <Tool icon={Palette} label="Warna" on={pane === 'color'} onClick={() => toggle('color')} />
+          <Tool icon={Bold} label="Tebal" on={layer.fontStyle === 'bold'} onClick={() => t({ fontStyle: layer.fontStyle === 'bold' ? 'normal' : 'bold' })} />
+          <Tool icon={Italic} label="Miring" on={layer.fontStyle === 'italic'} onClick={() => t({ fontStyle: layer.fontStyle === 'italic' ? 'normal' : 'italic' })} />
+          <Tool icon={layer.align === 'left' ? AlignLeft : layer.align === 'right' ? AlignRight : AlignCenter} label="Rata"
+            onClick={() => t({ align: layer.align === 'left' ? 'center' : layer.align === 'center' ? 'right' : 'left' })} />
+        </>}
+        {layer.type === 'shape' && <Tool icon={Palette} label="Warna" on={pane === 'color'} onClick={() => toggle('color')} />}
+        {order}
+        {del}
       </div>
+
+      {pane && (
+        <div className="pane">
+          {pane === 'order' && (
+            <div className="row">
+              <button onClick={() => onMove('up')}><ArrowUp size={18} />Ke depan</button>
+              <button onClick={() => onMove('down')}><ArrowDown size={18} />Ke belakang</button>
+            </div>
+          )}
+          {pane === 'filter' && layer.type === 'photo' && <FilterPane layer={layer} onChange={onChange} />}
+          {pane === 'crop' && layer.type === 'photo' && layer.crop && layer.media && <CropPane layer={layer} onChange={onChange} />}
+          {pane === 'font' && layer.type === 'text' && (
+            <>
+              <div className="swatches fonts">
+                {FONTS.map(f => (
+                  <button key={f} className={layer.fontFamily === f ? 'on' : ''} style={{ fontFamily: f }} onClick={() => t({ fontFamily: f })}>{f}</button>
+                ))}
+              </div>
+              <Slider label="Ukuran" min={24} max={600} value={layer.fontSize} onChange={v => t({ fontSize: v })} />
+            </>
+          )}
+          {pane === 'color' && layer.type === 'text' && <Colors value={layer.fill} onChange={fill => t({ fill })} />}
+          {pane === 'color' && layer.type === 'shape' && (
+            <>
+              <Colors value={layer.fill} onChange={fill => sh({ fill })} />
+              <Slider label="Tembus pandang" min={10} max={100} value={Math.round((layer.opacity ?? 1) * 100)} onChange={v => sh({ opacity: v / 100 })} />
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const PALETTE = ['#111111', '#ffffff', '#ff2d78', '#ff7eb6', '#ffe680', '#ff8a3d', '#2fbf71', '#9fd8ff', '#3b6cff', '#b9a7ff', '#6b4226', '#8e8e93'];
+
+export function Colors({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  return (
+    <div className="swatches">
+      {PALETTE.map(c => (
+        <button key={c} className={`swatch${value.toLowerCase() === c ? ' on' : ''}`} style={{ background: c }} onClick={() => onChange(c)} aria-label={`Warna ${c}`} />
+      ))}
+      <label className="swatch custom" aria-label="Warna lain">
+        <input type="color" value={value} onChange={e => onChange(e.target.value)} />
+      </label>
     </div>
   );
 }
 
+function Slider({ label, min, max, step = 1, value, onChange, children }: {
+  label: string; min: number; max: number; step?: number; value: number; onChange: (v: number) => void; children?: ReactNode;
+}) {
+  return (
+    <label className="slider">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} />
+      {children}
+    </label>
+  );
+}
+
+function FilterPane({ layer, onChange }: { layer: PhotoLayer; onChange: (patch: Partial<PhotoLayer>) => void }) {
+  return (
+    <>
+      <div className="presets">
+        {FILTER_PRESETS.map(p => (
+          <button key={p.name} className={JSON.stringify(p.filter) === JSON.stringify(layer.filter ?? {}) ? 'on' : ''} onClick={() => onChange({ filter: p.filter })}>{p.name}</button>
+        ))}
+      </div>
+      {SLIDERS.map(([k, label, max]) => (
+        <Slider key={k} label={label} min={0} max={max} value={layer.filter?.[k] ?? FILTER_DEFAULTS[k]} onChange={v => onChange({ filter: { ...layer.filter, [k]: v } })} />
+      ))}
+    </>
+  );
+}
+
 // Zoom and pan a photo inside its template frame.
-function CropSliders({ layer, onChange }: { layer: PhotoLayer; onChange: (patch: Partial<PhotoLayer>) => void }) {
+function CropPane({ layer, onChange }: { layer: PhotoLayer; onChange: (patch: Partial<PhotoLayer>) => void }) {
   const media = layer.media!;
   const v = cropParams(media, layer.crop!);
   const set = (patch: Partial<PanZoom>) => onChange({ crop: panZoomCrop(media, { w: layer.width, h: layer.height }, { ...v, ...patch }) });
   return (
-    <details>
-      <summary>Atur posisi foto di bingkai</summary>
-      <label className="slider">Zoom<input type="range" min={1} max={3} step={0.01} value={v.zoom} onChange={e => set({ zoom: Number(e.target.value) })} /></label>
-      <label className="slider">Kiri–kanan<input type="range" min={0} max={1} step={0.01} value={v.fx} onChange={e => set({ fx: Number(e.target.value) })} /></label>
-      <label className="slider">Atas–bawah<input type="range" min={0} max={1} step={0.01} value={v.fy} onChange={e => set({ fy: Number(e.target.value) })} /></label>
-    </details>
+    <>
+      <Slider label="Zoom" min={1} max={3} step={0.01} value={v.zoom} onChange={zoom => set({ zoom })} />
+      <Slider label="Kiri – kanan" min={0} max={1} step={0.01} value={v.fx} onChange={fx => set({ fx })} />
+      <Slider label="Atas – bawah" min={0} max={1} step={0.01} value={v.fy} onChange={fy => set({ fy })} />
+    </>
   );
 }

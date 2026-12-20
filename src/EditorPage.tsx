@@ -1,7 +1,11 @@
 import type Konva from 'konva';
+import {
+  ArrowLeft, CopyPlus, Download, GalleryHorizontal, Image as ImageIcon, ImagePlus, PenLine, Plus, Redo2, Send, Shapes, Share2, Sticker, Trash2, Type, Undo2, X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
-import { LayerPanel } from './LayerPanel';
+import { Colors, LayerPanel, Tool } from './LayerPanel';
+import { SlideStrip } from './SlideStrip';
 import {
   bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
@@ -38,26 +42,40 @@ async function importMedia(f: File): Promise<{ blob: Blob; w: number; h: number;
   return out;
 }
 
+// After export: the strip as printed, one obvious way out, and plain steps for posting it.
 function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files]);
   const close = () => { urls.forEach(u => URL.revokeObjectURL(u)); onClose(); };
+  const share = canShareFiles(files);
   return (
-    <div className="overlay" role="dialog" aria-label="Hasil ekspor">
+    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="export-title">
       <div className="dialog">
-        <div className="thumbs">
-          {urls.map((u, i) => files[i].type.startsWith('video/')
-            ? <video key={u} src={u} muted loop autoPlay playsInline controls aria-label={`Slide ${i + 1} (video)`} />
-            : <img key={u} src={u} alt={`Slide ${i + 1}`} />)}
-        </div>
-        <p>{files.length} file siap. Urutannya sudah sesuai slide.</p>
+        <header className="sheet-head">
+          <h2 id="export-title">Strip kamu sudah jadi!</h2>
+          <button className="icon" onClick={close} aria-label="Kembali edit"><X size={22} /></button>
+        </header>
+        <ol className="print">
+          {urls.map((u, i) => (
+            <li key={u}>
+              {files[i].type.startsWith('video/')
+                ? <video src={u} muted loop autoPlay playsInline aria-label={`Slide ${i + 1} (video)`} />
+                : <img src={u} alt={`Slide ${i + 1}`} />}
+              <b>{String(i + 1).padStart(2, '0')}</b>
+            </li>
+          ))}
+        </ol>
         {files.length > IG_MAX_SLIDES && (
-          <p className="hint">⚠️ Instagram maksimal {IG_MAX_SLIDES} slide per post. Untuk Instagram, bagi jadi 2 post; TikTok menerima sampai {MAX_SLIDES}.</p>
+          <p className="warn">Instagram maksimal {IG_MAX_SLIDES} slide per post. Bagi jadi dua post, atau kirim ke TikTok (maks. {MAX_SLIDES}).</p>
         )}
-        <div className="row tools">
-          {canShareFiles(files) && <button className="primary" onClick={() => shareOrDownload(files)}>Bagikan</button>}
-          <button onClick={() => downloadAll(files)}>Unduh semua</button>
-          <button onClick={close}>Tutup</button>
+        <div className="actions">
+          {share && <button className="primary big" onClick={() => shareOrDownload(files)}><Share2 size={20} />Bagikan ke Instagram / TikTok</button>}
+          <button className={share ? 'big' : 'primary big'} onClick={() => downloadAll(files)}><Download size={20} />Simpan {files.length} file</button>
         </div>
+        <ol className="howto">
+          <li>{share ? 'Ketuk Bagikan, pilih Instagram atau TikTok.' : 'Simpan file, lalu buka Instagram atau TikTok.'}</li>
+          <li>Buat postingan baru dan pilih <strong>beberapa foto</strong>.</li>
+          <li>Ketuk foto sesuai nomor: 01, 02, 03… supaya sambungannya pas.</li>
+        </ol>
       </div>
     </div>
   );
@@ -70,7 +88,9 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState('');
   const busyRef = useRef('');
   useEffect(() => { busyRef.current = busy; }, [busy]); // the key handler must not undo while an export/import reads the project
-  const [stickers, setStickers] = useState(false);
+  const [sheet, setSheet] = useState<'sticker' | 'slide' | null>(null);
+  const [focus, setFocus] = useState(0); // the slide new items land on, highlighted in the strip
+  const lastActivate = useRef(0);
   const [exported, setExported] = useState<File[] | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -141,22 +161,30 @@ export function EditorPage({ projectId }: { projectId: string }) {
     update(p => ({ ...p, layers: p.layers.map(l => (l.id === id ? ({ ...l, ...patch } as Layer) : l)) }));
   const selected = project.layers.find(l => l.id === selectedId);
 
-  // Slide actions target the selected layer's slide; otherwise the one in the middle of the view.
-  const currentSlide = () => {
-    const sel = project.layers.find(l => l.id === selectedId);
-    if (!sel) return visibleSlide();
-    const b = bounds(sel);
-    return Math.min(project.slides - 1, Math.max(0, Math.floor((b.x + b.width / 2) / slide.w)));
+  const cur = Math.min(focus, project.slides - 1);
+  const slideOf = (l: Layer) => { const b = bounds(l); return Math.min(project.slides - 1, Math.max(0, Math.floor((b.x + b.width / 2) / slide.w))); };
+  const visibleSlide = () => cur;
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setSheet(null);
+    const l = id && project.layers.find(x => x.id === id);
+    if (l) setFocus(slideOf(l));
   };
-
-  // The slide in the middle of the visible scroll area: new items land where the user is looking.
-  const visibleSlide = () => {
-    const stage = stageRef.current;
-    const wrap = stage?.container().parentElement;
-    if (!stage || !wrap) return 0;
-    const i = Math.floor((wrap.scrollLeft + wrap.clientWidth / 2) / (slide.w * stage.scaleX()));
-    return Math.min(project.slides - 1, Math.max(0, i));
+  // Scroll the canvas so slide i sits in the middle of the view.
+  const goTo = (i: number) => {
+    setFocus(i);
+    const stage = stageRef.current, wrap = stage?.container().parentElement;
+    if (stage && wrap) wrap.scrollTo({ left: (i + 0.5) * slide.w * stage.scaleX() - wrap.clientWidth / 2, behavior: 'smooth' });
   };
+  // One tap on an empty template frame opens the photo picker straight away.
+  const activate = (id: string) => {
+    const l = project.layers.find(x => x.id === id);
+    if (l?.type !== 'photo' || l.blobId || Date.now() - lastActivate.current < 500) return;
+    lastActivate.current = Date.now();
+    setSelectedId(id);
+    replaceRef.current?.click();
+  };
+  const emptySlots = project.layers.filter(l => l.type === 'photo' && !l.blobId).length;
 
   const addPhotos = async (files: FileList) => {
     setBusy('Mengimpor…');
@@ -178,7 +206,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
         });
       }
       update(p => ({ ...p, layers: [...p.layers, ...layers] }));
-      setSelectedId(layers.at(-1)?.id ?? null);
+      select(layers.at(-1)?.id ?? null);
     } catch (e) {
       alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
     } finally {
@@ -195,6 +223,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
     };
     update(p => ({ ...p, layers: [...p.layers, layer] }));
     setSelectedId(layer.id);
+    setSheet(null);
   };
 
   // Fill a template slot (or swap a photo) keeping the frame; crop the new photo to cover it.
@@ -234,6 +263,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
     };
     update(p => ({ ...p, layers: [...p.layers, layer] }));
     setSelectedId(layer.id);
+    setSheet(null);
   };
 
   const remove = (l: Layer) => {
@@ -241,58 +271,100 @@ export function EditorPage({ projectId }: { projectId: string }) {
     setSelectedId(null);
   };
 
+  const addSlide = () => { update(p => setSlides(p, p.slides + 1)); goTo(project.slides); };
+  const hint = selected ? null
+    : emptySlots ? `Ketuk kotak bergaris untuk isi foto · ${emptySlots} kotak lagi`
+    : project.layers.length ? 'Semua kotak terisi. Rapikan, lalu ketuk Kirim.'
+    : 'Mulai dengan menambah foto, teks, atau stiker di bawah.';
+
   return (
-    <div className="app">
+    <div className="app editor">
       <header className="bar">
-        <a href="#/" className="back" aria-label="Kembali ke daftar proyek">←</a>
-        <button onClick={() => step('undo')} disabled={!canUndo(hist!)} aria-label="Urungkan" title="Urungkan (⌘Z)">↶</button>
-        <button onClick={() => step('redo')} disabled={!canRedo(hist!)} aria-label="Ulangi" title="Ulangi (⇧⌘Z)">↷</button>
-        <input className="name" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} aria-label="Nama proyek" />
-        <select value={project.aspect} onChange={e => update(p => setAspect(p, e.target.value as Aspect))} aria-label="Rasio">
-          {Object.keys(SLIDE_SIZES).map(a => <option key={a}>{a}</option>)}
-        </select>
-        <span className="stepper">
-          <button onClick={() => update(p => setSlides(p, p.slides - 1))} disabled={project.slides <= 1} aria-label="Kurangi slide">−</button>
-          <span>{project.slides} slide</span>
-          <button onClick={() => update(p => setSlides(p, p.slides + 1))} disabled={project.slides >= MAX_SLIDES} aria-label="Tambah slide">+</button>
-        </span>
-        <input type="color" value={project.background} onChange={e => update(p => ({ ...p, background: e.target.value }))} aria-label="Warna background" />
+        <a href="#/" className="icon" aria-label="Kembali ke daftar proyek"><ArrowLeft size={22} /></a>
+        <label className="name">
+          <PenLine size={14} aria-hidden="true" />
+          <input value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} aria-label="Nama proyek" />
+        </label>
+        <button className="icon" onClick={() => step('undo')} disabled={!canUndo(hist!)} aria-label="Urungkan" title="Urungkan (⌘Z)"><Undo2 size={20} /></button>
+        <button className="icon" onClick={() => step('redo')} disabled={!canRedo(hist!)} aria-label="Ulangi" title="Ulangi (⇧⌘Z)"><Redo2 size={20} /></button>
+        <button className="primary send" onClick={doExport}><Send size={18} />Kirim</button>
       </header>
 
-      <Canvas project={project} selectedId={selectedId} onSelect={setSelectedId} onChange={changeLayer} stageRef={stageRef} />
+      <main className="booth">
+        <Canvas project={project} selectedId={selectedId} onSelect={select} onActivate={activate} onViewSlide={setFocus} onChange={changeLayer} stageRef={stageRef} />
+        <p className="hint" aria-live="polite">{hint ?? '\u00a0'}</p>
+      </main>
+
+      <SlideStrip stageRef={stageRef} slides={project.slides} ratio={slide.w / slide.h} current={cur} onPick={goTo} onAdd={addSlide} />
 
       <footer className="bottom">
-        {selected && (
+        {selected ? (
           <LayerPanel
+            key={selected.id}
             layer={selected}
             onChange={patch => changeLayer(selected.id, patch)}
             onMove={dir => update(p => moveLayer(p, selected.id, dir))}
             onRemove={() => remove(selected)}
             onReplacePhoto={() => replaceRef.current?.click()}
+            onDone={() => setSelectedId(null)}
           />
+        ) : sheet === 'sticker' ? (
+          <section className="sheet" aria-label="Stiker">
+            <header className="sheet-head">
+              <span className="badge" data-tone="sticker"><Sticker size={18} strokeWidth={2.4} /></span>
+              <strong>Stiker</strong>
+              <button className="done" onClick={() => setSheet(null)}><X size={18} />Tutup</button>
+            </header>
+            <div className="emoji">
+              {STICKERS.map(e => <button key={e} onClick={() => addText(e, 220, 300)} aria-label={`Stiker ${e}`}>{e}</button>)}
+            </div>
+            <button className="wide" onClick={() => fileRef.current?.click()}><ImagePlus size={20} />Gambar PNG tanpa latar dari galeri</button>
+          </section>
+        ) : sheet === 'slide' ? (
+          <section className="sheet" aria-label="Slide">
+            <header className="sheet-head">
+              <span className="badge" data-tone="slide"><GalleryHorizontal size={18} strokeWidth={2.4} /></span>
+              <strong>Slide {cur + 1} dari {project.slides}</strong>
+              <button className="done" onClick={() => setSheet(null)}><X size={18} />Tutup</button>
+            </header>
+            <div className="tools-row">
+              <Tool icon={Plus} label="Tambah" tone="slide" onClick={addSlide} disabled={project.slides >= MAX_SLIDES} />
+              <Tool icon={CopyPlus} label="Duplikat" onClick={() => { update(p => duplicateSlide(p, cur)); goTo(cur + 1); }} disabled={project.slides >= MAX_SLIDES} />
+              <Tool icon={Trash2} label="Hapus" danger disabled={project.slides <= 1} onClick={() => {
+                if (confirm(`Hapus slide ${cur + 1} beserta isinya?`)) { update(p => deleteSlide(p, cur)); setFocus(Math.max(0, cur - 1)); }
+              }} />
+            </div>
+            <div className="pane">
+              <div className="field">
+                <span>Ukuran slide</span>
+                <div className="segmented" role="radiogroup" aria-label="Ukuran slide">
+                  {(Object.keys(SLIDE_SIZES) as Aspect[]).map(a => (
+                    <button key={a} role="radio" aria-checked={project.aspect === a} className={project.aspect === a ? 'on' : ''} onClick={() => update(p => setAspect(p, a))}>
+                      <i style={{ aspectRatio: `${SLIDE_SIZES[a].w} / ${SLIDE_SIZES[a].h}` }} />{a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="field">
+                <span>Warna latar</span>
+                <Colors value={project.background} onChange={background => update(p => ({ ...p, background }))} />
+              </div>
+            </div>
+          </section>
+        ) : (
+          <nav className="dock" aria-label="Tambah">
+            <Tool icon={ImageIcon} label="Foto" tone="photo" onClick={() => fileRef.current?.click()} />
+            <Tool icon={Type} label="Teks" tone="text" onClick={() => addText()} />
+            <Tool icon={Sticker} label="Stiker" tone="sticker" onClick={() => setSheet('sticker')} />
+            <Tool icon={Shapes} label="Bentuk" tone="shape" onClick={addShape} />
+            <Tool icon={GalleryHorizontal} label="Slide" tone="slide" onClick={() => setSheet('slide')} />
+          </nav>
         )}
-        {stickers && (
-          <div className="row chips stickers" role="group" aria-label="Stiker">
-            {STICKERS.map(e => <button key={e} onClick={() => { addText(e, 220, 300); setStickers(false); }}>{e}</button>)}
-          </div>
-        )}
-        <div className="row tools">
-          <button onClick={() => fileRef.current?.click()}>+ Foto/Video</button>
-          <button onClick={() => addText()}>+ Teks</button>
-          <button onClick={() => setStickers(v => !v)} aria-expanded={stickers}>+ Stiker</button>
-          <button onClick={addShape}>+ Bentuk</button>
-          <button onClick={() => { update(p => duplicateSlide(p, currentSlide())); setSelectedId(null); }} disabled={project.slides >= MAX_SLIDES}>⧉ Duplikat slide</button>
-          <button onClick={() => {
-            const i = currentSlide();
-            if (confirm(`Hapus slide ${i + 1} beserta isinya?`)) { update(p => deleteSlide(p, i)); setSelectedId(null); }
-          }} disabled={project.slides <= 1}>Hapus slide</button>
-          <button className="primary" onClick={doExport}>Ekspor</button>
-        </div>
         <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
         <input ref={replaceRef} type="file" accept="image/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) replacePhoto(f); e.target.value = ''; }} />
       </footer>
       {exported && <ExportDialog files={exported} onClose={() => setExported(null)} />}
-      {busy && <div className="overlay">{busy}</div>}
+      {busy && <div className="overlay busy" role="status"><span className="spinner" aria-hidden="true" />{busy}</div>}
     </div>
   );
 }
