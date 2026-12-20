@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { LayerPanel } from './LayerPanel';
 import {
@@ -38,21 +38,37 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { loadProject(projectId).then(p => setProject(p ?? null)); }, [projectId]);
+  // Autosave: 500 ms after the last change, when the tab is hidden, and when the
+  // editor closes (leaving within 500 ms must not lose the last edit).
+  // Only unsaved changes are written, so merely opening a project keeps its date.
+  const latest = useRef<Project | null | undefined>(undefined);
+  const saved = useRef<Project | null | undefined>(undefined);
+  const flush = useCallback(() => {
+    const p = latest.current;
+    if (!p || p === saved.current) return;
+    saved.current = p;
+    saveProject({ ...p, updatedAt: Date.now() });
+  }, []);
 
-  // Autosave: 500 ms after the last change, and right away when the tab is hidden.
-  const latest = useRef(project);
+  useEffect(() => {
+    loadProject(projectId).then(p => {
+      saved.current = latest.current = p ?? null;
+      setProject(p ?? null);
+    });
+  }, [projectId]);
   useEffect(() => {
     latest.current = project;
-    if (!project) return;
-    const t = setTimeout(() => saveProject({ ...project, updatedAt: Date.now() }), 500);
+    const t = setTimeout(flush, 500);
     return () => clearTimeout(t);
-  }, [project]);
+  }, [project, flush]);
   useEffect(() => {
-    const flush = () => document.visibilityState === 'hidden' && latest.current && saveProject({ ...latest.current, updatedAt: Date.now() });
-    document.addEventListener('visibilitychange', flush);
-    return () => document.removeEventListener('visibilitychange', flush);
-  }, []);
+    const onHide = () => document.visibilityState === 'hidden' && flush();
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      flush();
+    };
+  }, [flush]);
 
   if (project === undefined) return <div className="center">Memuat…</div>;
   if (project === null) return <div className="center">Proyek tidak ditemukan. <a href="#/">Kembali</a></div>;

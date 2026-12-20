@@ -34,3 +34,12 @@ input[type='number'] { width: 76px; }
 .dialog p { margin: 0; text-align: center; color: #636366; }
 .thumbs { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; }
 .thumbs img { height: 220px; border-radius: 6px; scroll-snap-align: start; }
+
+.home { max-width: 860px; margin: 0 auto; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+.home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home h1 { margin: 0; font-size: 28px; letter-spacing: -0.5px; }
+.home h2 { font-size: 16px; margin: 24px 0 10px; }
+.muted { color: #8e8e93; font-size: 13px; }
+.projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.projects li { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; }
+.projects a { flex: 1; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }

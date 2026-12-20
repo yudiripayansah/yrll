@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react';
 import { EditorPage } from './EditorPage';
-import { newProject } from './model';
-import { listProjects, saveProject } from './store';
+import { ProjectList } from './ProjectList';
 
-// Temporary (Task 5): opens the newest project. Replaced by hash routing in Task 7.
+// Hash routing: #/ = project list, #/p/<id> = editor.
 export default function App() {
-  const [id, setId] = useState<string>();
+  const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    listProjects().then(async ps => {
-      if (ps[0]) return setId(ps[0].id);
-      const p = newProject();
-      await saveProject(p);
-      setId(p.id);
-    });
+    const on = () => setHash(location.hash);
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
   }, []);
-  return id ? <EditorPage projectId={id} /> : null;
+  const id = hash.match(/^#\/p\/(.+)$/)?.[1];
+  return id ? <EditorPage key={id} projectId={id} /> : <ProjectList />;
 }
