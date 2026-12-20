@@ -289,3 +289,14 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .home-head .button, .home-head button { white-space: nowrap; }
 @media (max-width: 440px) { .hide-sm { display: none; } }
+
+/* sync status: a turning ring on the avatar while syncing, a red dot when it failed */
+.account { position: relative; overflow: visible; }
+.account img, .account span { border-radius: 50%; overflow: hidden; }
+.account.syncing::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed var(--ink); animation: spin 2.4s linear infinite; }
+.account.error::after { content: ''; position: absolute; top: -2px; right: -2px; width: 12px; height: 12px; border-radius: 50%; background: var(--danger); border: 2px solid #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .account.syncing::after { animation: none; } }
+.sync-status { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: #e3f7ec; font-size: 14px; line-height: 1.4; }
+.sync-status.error { background: #ffe3e6; color: var(--danger); }
+.sync-status svg { flex: none; }

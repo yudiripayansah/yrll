@@ -13,13 +13,34 @@ export async function listProjects(): Promise<Meta[]> {
   return ps.filter(p => !!p).map(({ id, name, updatedAt }) => ({ id, name, updatedAt })).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function deleteProject(id: string): Promise<void> {
+export const allProjects = async () =>
+  (await getMany<Project>((await keys(db)).filter(k => String(k).startsWith('project:')), db)).filter(p => !!p);
+
+export const blobIds = (p: Project) => [...new Set(p.layers.flatMap(l => (l.type === 'photo' && l.blobId ? [l.blobId] : [])))];
+
+// A deleted project leaves a tombstone so sync can delete it on the server (and its photos) too.
+export interface Tombstone { at: number; blobs: string[] }
+
+export async function deleteProject(id: string, opts: { tombstone?: boolean } = {}): Promise<void> {
   const p = await loadProject(id);
   if (!p) return;
-  const blobKeys = p.layers.flatMap(l => (l.type === 'photo' ? [`blob:${l.blobId}`] : []));
-  await delMany(blobKeys, db);
+  const blobs = blobIds(p);
+  await delMany(blobs.map(b => `blob:${b}`), db);
   await del(`project:${id}`, db);
+  if (opts.tombstone !== false) await set(`gone:${id}`, { at: Date.now(), blobs } satisfies Tombstone, db);
 }
+
+export async function tombstones(): Promise<Map<string, Tombstone>> {
+  const ks = (await keys(db)).filter(k => String(k).startsWith('gone:'));
+  const vs = await getMany<Tombstone>(ks, db);
+  return new Map(ks.map((k, i) => [String(k).slice(5), vs[i]!]));
+}
+export const dropTombstone = (id: string) => del(`gone:${id}`, db);
+
+// Photo/video ids are random and never change content, so "uploaded once" stays true.
+export const isUploaded = async (id: string) => !!(await get(`up:${id}`, db));
+export const markUploaded = (id: string) => set(`up:${id}`, 1, db);
+export const putBlobAs = (id: string, blob: Blob) => set(`blob:${id}`, blob, db);
 
 export async function putBlob(blob: Blob): Promise<string> {
   const id = uid();
@@ -59,7 +80,7 @@ export const requestPersist = async () => (await navigator.storage?.persist?.())
 const MAGIC = 'YRLL1';
 
 export async function exportBackup(p: Project): Promise<File> {
-  const ids = [...new Set(p.layers.flatMap(l => (l.type === 'photo' && l.blobId ? [l.blobId] : [])))];
+  const ids = blobIds(p);
   const blobs = (await Promise.all(ids.map(async id => ({ id, blob: await getBlob(id) })))).filter(b => b.blob) as { id: string; blob: Blob }[];
   const header = new TextEncoder().encode(JSON.stringify({ project: p, blobs: blobs.map(b => ({ id: b.id, type: b.blob.type, size: b.blob.size })) }));
   const len = new Uint8Array(4);

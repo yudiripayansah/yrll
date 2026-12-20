@@ -17,6 +17,7 @@ import { canShareFiles, downloadAll, shareOrDownload } from './share';
 import { canRedo, canUndo, initHistory, record, redo, undo, type History } from './history';
 import { exportSlides } from './slice';
 import { downscaleImage, loadProject, putBlob, saveProject } from './store';
+import { pushSoon } from './sync';
 
 // Photos are shrunk to <= 8MP; videos are kept as-is (their size is checked by mediabunny).
 const STICKERS = '❤️ ⭐ ✨ 🔥 🎉 🎂 🎈 📍 ✈️ 🌴 📸 🍜 ☕ 👟 👕 🛍️ 💸 🏷️ 🐾 🏆 🎬 🍿 💯 👉 ✅ 😍 😂 🥹'.split(' ');
@@ -111,7 +112,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
     const p = latest.current;
     if (!p || p === saved.current) return;
     saved.current = p;
-    saveProject({ ...p, updatedAt: Date.now() }).catch(e => {
+    saveProject({ ...p, updatedAt: Date.now() }).then(() => pushSoon(p.id), e => {
       saved.current = undefined; // retry on the next change
       alert(`Gagal menyimpan (penyimpanan penuh?): ${(e as Error).message}`);
     });

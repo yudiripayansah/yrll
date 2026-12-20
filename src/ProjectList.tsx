@@ -10,6 +10,8 @@ import { CATEGORIES, fromTemplate, photoCount, searchTemplates, TEMPLATES, type 
 import { sceneCanvas, type Scene } from './scenes';
 import { downloadAll } from './share';
 import { deleteProject, exportBackup, gcBlobs, importBackup, listProjects, loadProject, requestPersist, saveProject } from './store';
+import { useAuth } from './auth';
+import { exclusive, syncNow, useSyncState } from './sync';
 
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
 
@@ -68,8 +70,12 @@ export function ProjectList() {
   const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const refresh = () => listProjects().then(setItems);
-  // No editor is open here, so orphaned photo blobs can be cleaned safely.
-  useEffect(() => { refresh(); gcBlobs(); }, []);
+  const userId = useAuth().user?.id;
+  const synced = useSyncState().at;
+  // No editor is open here, so orphaned photo blobs can be cleaned safely (after any sync in flight).
+  useEffect(() => { refresh(); exclusive(gcBlobs); }, []);
+  useEffect(() => { if (userId) syncNow(); }, [userId]);
+  useEffect(() => { if (synced) refresh(); }, [synced]);
   const shown = searchTemplates(q, cat);
 
   return (
@@ -127,6 +133,7 @@ export function ProjectList() {
                     if (!confirm(`Hapus "${p.name}"? Foto di dalamnya ikut terhapus.`)) return;
                     await deleteProject(p.id);
                     refresh();
+                    syncNow();
                   }}>
                     <Trash2 size={16} />Hapus
                   </button>

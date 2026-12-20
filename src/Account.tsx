@@ -1,19 +1,21 @@
-import { LogIn, LogOut, Mail, X } from 'lucide-react';
+import { CloudCheck, CloudAlert, LogIn, LogOut, Mail, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { signInWithEmail, signInWithGoogle, signOut, startupAuthError, useAuth, userLabel } from './auth';
+import { syncNow, useSyncState } from './sync';
 
 // Header account chip: "Masuk" when signed out, avatar + name when signed in. Hidden when
 // Supabase is not configured (local dev without keys, the desktop app).
 export function Account() {
   const { enabled, ready, user } = useAuth();
   const [open, setOpen] = useState(!!startupAuthError);
+  const sync = useSyncState();
   if (!enabled || !ready) return null;
   const me = user && userLabel(user);
   const avatar = user?.user_metadata?.avatar_url as string | undefined;
   return (
     <>
       {me ? (
-        <button className="account" onClick={() => setOpen(true)} aria-label={`Akun: ${me.name}`}>
+        <button className={`account ${sync.status}`} onClick={() => setOpen(true)} aria-label={`Akun: ${me.name}`}>
           {avatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" /> : <span aria-hidden="true">{me.initial}</span>}
         </button>
       ) : (
@@ -34,11 +36,26 @@ export function Account() {
   );
 }
 
+const ago = (t: number) => {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'baru saja' : m < 60 ? `${m} menit lalu` : new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+
 function SignedIn({ name, email, onDone }: { name: string; email?: string; onDone: () => void }) {
+  const sync = useSyncState();
   return (
     <div className="account-body">
       <p><b>{name}</b>{email && email !== name && <><br /><span className="muted">{email}</span></>}</p>
-      <p className="muted">Proyek kamu tetap tersimpan di perangkat ini.</p>
+      <div className={`sync-status ${sync.status}`} role="status">
+        {sync.status === 'error' ? <CloudAlert size={20} aria-hidden="true" /> : <CloudCheck size={20} aria-hidden="true" />}
+        <span>
+          {sync.status === 'syncing' ? 'Menyinkronkan proyek…'
+            : sync.status === 'error' ? <>Sinkron gagal: {sync.message}</>
+            : sync.at ? <>Proyek tersinkron ke akun · {ago(sync.at)}</> : 'Proyek akan disinkronkan ke akun ini.'}
+        </span>
+      </div>
+      <p className="muted">Proyek, foto, dan video ikut tersimpan di akun, jadi bisa dibuka di HP dan laptop yang masuk dengan akun yang sama.</p>
+      <button className="wide" disabled={sync.status === 'syncing'} onClick={() => syncNow()}><RefreshCw size={18} />Sinkronkan sekarang</button>
       <button className="wide" onClick={async () => { await signOut(); onDone(); }}><LogOut size={18} />Keluar</button>
     </div>
   );
@@ -64,7 +81,7 @@ function SignIn() {
 
   return (
     <div className="account-body">
-      <p className="muted">Masuk supaya akunmu siap untuk sinkron antar-perangkat. Proyek tetap tersimpan di perangkat ini.</p>
+      <p className="muted">Masuk supaya proyekmu tersimpan di akun dan bisa dibuka di perangkat lain.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary big wide" disabled={state === 'busy'} onClick={() => run(signInWithGoogle, 'idle')}>
         <GoogleMark />Lanjut dengan Google

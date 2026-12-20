@@ -310,10 +310,15 @@ Keputusan:
 - Ekspor: slide tanpa video → JPG; slide yang berisi video → MP4 per slide (WebCodecs + muxer MP4, tanpa server). Video panorama yang melewati batas slide dipotong per slide dengan frame yang sinkron.
 - Batas: maksimal 60 detik per slide (aturan Instagram); audio diambil dari video asli; Safari dan Chrome perlu dites terpisah (dukungan encoder berbeda).
 
-### Fase 1.7 — Login Google/email + sync (±3–4 hari)
+### Fase 1.7 — Login Google/email + sync ✅ (kode selesai; butuh setup Supabase, lihat `supabase/schema.sql`)
 - Supabase: Auth (Google + magic link email), Postgres untuk data `Project`, Storage untuk foto/video.
 - Lapisan sync di `store.ts` (satu-satunya pintu akses data); offline tetap jalan, sync saat online.
 - Dikerjakan sebelum Tauri, karena login di aplikasi native butuh setup deep link.
+- Hasil: login Google + link email (`src/auth.ts`, `src/Account.tsx`); sync di `src/sync.ts`.
+  - Sync jalan saat halaman depan dibuka, saat masuk, setelah hapus proyek, 4 detik setelah edit di editor, dan lewat tombol "Sinkronkan sekarang".
+  - Aturan: salinan dengan `updatedAt` terbaru menang (per proyek). Hapus tercatat sebagai tombstone, jadi ikut terhapus di perangkat lain.
+  - Foto/video diunggah sekali (id acak, isinya tidak pernah berubah); baris proyek baru dikirim setelah semua fotonya terunggah.
+  - Batas: dua perangkat mengedit proyek yang sama saat offline → yang tersimpan terakhir menang. Aplikasi desktop (Tauri) belum ikut login.
 
 ### Fase 2 — Editor lebih lengkap ✅
 - Filter foto: `Konva.Filters.Brighten / Contrast / HSL`, disimpan di `PhotoLayer.filters`.
