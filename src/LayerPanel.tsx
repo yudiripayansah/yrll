@@ -1,5 +1,7 @@
 import { FONTS } from './fonts';
-import type { Layer, ShapeLayer, TextLayer } from './model';
+import { FILTER_DEFAULTS, FILTER_PRESETS, type Filter, type Layer, type ShapeLayer, type TextLayer } from './model';
+
+const SLIDERS: [keyof Filter, string, number][] = [['brightness', 'Kecerahan', 200], ['contrast', 'Kontras', 200], ['saturate', 'Saturasi', 200], ['sepia', 'Hangat', 100]];
 
 export function LayerPanel(props: {
   layer: Layer;
@@ -38,6 +40,24 @@ export function LayerPanel(props: {
             <input type="range" min={0.1} max={1} step={0.05} value={layer.opacity ?? 1} onChange={e => sh({ opacity: Number(e.target.value) })} />
           </label>
         </div>
+      )}
+      {layer.type === 'photo' && layer.blobId && (
+        <>
+          <div className="row chips" role="group" aria-label="Filter">
+            {FILTER_PRESETS.map(p => (
+              <button key={p.name} className={JSON.stringify(p.filter) === JSON.stringify(layer.filter ?? {}) ? 'on' : ''} onClick={() => onChange({ filter: p.filter })}>{p.name}</button>
+            ))}
+          </div>
+          <details>
+            <summary>Atur warna</summary>
+            {SLIDERS.map(([k, label, max]) => (
+              <label key={k} className="slider">
+                {label}
+                <input type="range" min={0} max={max} value={layer.filter?.[k] ?? FILTER_DEFAULTS[k]} onChange={e => onChange({ filter: { ...layer.filter, [k]: Number(e.target.value) } })} />
+              </label>
+            ))}
+          </details>
+        </>
       )}
       {layer.type === 'photo' && !layer.blobId && layer.hint && <p className="hint">💡 {layer.hint}</p>}
       <div className="row">

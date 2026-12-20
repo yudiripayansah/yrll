@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
+import { cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -114,5 +114,18 @@ describe('deleteSlide', () => {
   test('keeps the last slide', () => {
     const p = setSlides(newProject(), 1);
     expect(deleteSlide(p, 0)).toBe(p);
+  });
+});
+
+describe('cssFilter', () => {
+  test('no filter or default values give none', () => {
+    expect(cssFilter(undefined)).toBe('none');
+    expect(cssFilter({ brightness: 100, sepia: 0 })).toBe('none');
+  });
+  test('only changed values are written, in a fixed order', () => {
+    expect(cssFilter({ sepia: 30, brightness: 110 })).toBe('brightness(110%) sepia(30%)');
+  });
+  test('presets are valid filters', () => {
+    for (const p of FILTER_PRESETS) expect(cssFilter(p.filter)).not.toMatch(/NaN|undefined/);
   });
 });

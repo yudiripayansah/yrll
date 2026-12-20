@@ -2,7 +2,7 @@ import Konva from 'konva';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Ellipse, Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
 import { fontsReady } from './fonts';
-import { canvasSize, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
+import { canvasSize, cssFilter, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
 import { sceneCanvas } from './scenes';
 import { getBlob } from './store';
 
@@ -26,9 +26,17 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
   return loaded?.id === blobId ? loaded.img : undefined; // never show the old photo with a new crop
 }
 
+// Konva has no CSS filter; draw the image with ctx.filter set (also applies in the export, which swaps frames into the same node).
+const filtered = (css: string) =>
+  css === 'none' ? undefined : (ctx: Konva.Context, shape: Konva.Shape) => {
+    ctx._context.filter = css;
+    (shape as unknown as { _sceneFunc: (c: Konva.Context) => void })._sceneFunc(ctx);
+    ctx._context.filter = 'none';
+  };
+
 function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
   const img = usePhoto(layer.blobId);
-  return <KImage {...props} height={layer.height} image={img} crop={layer.crop} />;
+  return <KImage {...props} height={layer.height} image={img} crop={layer.crop} sceneFunc={filtered(cssFilter(layer.filter))} />;
 }
 
 // Video layer: a muted, looping <video> drawn by Konva; an animation redraws the layer each frame.
@@ -67,7 +75,7 @@ function VideoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, u
     anim.start();
     return () => { anim.stop(); };
   }, [v]);
-  return <KImage ref={ref} {...props} height={layer.height} image={v} crop={layer.crop} />;
+  return <KImage ref={ref} {...props} height={layer.height} image={v} crop={layer.crop} sceneFunc={filtered(cssFilter(layer.filter))} />;
 }
 
 // Empty template slot: an illustration of what fits there plus a hint pill.

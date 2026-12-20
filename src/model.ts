@@ -16,9 +16,27 @@ interface Base { id: string; x: number; y: number; width: number; height: number
 // crop = source-pixel area shown in the frame.
 // video: the blob is a video (plays in the editor, exports as MP4); muted: leave its sound out of the export.
 export interface PhotoLayer extends Base {
-  type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean;
+  type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean; filter?: Filter;
 }
 export interface Crop { x: number; y: number; width: number; height: number }
+
+// Photo/video adjustments, in CSS filter percent. Drawn with canvas ctx.filter (Safari 18+; older browsers show no filter).
+export type Filter = Partial<Record<'brightness' | 'contrast' | 'saturate' | 'sepia' | 'grayscale', number>>;
+export const FILTER_DEFAULTS = { brightness: 100, contrast: 100, saturate: 100, sepia: 0, grayscale: 0 } as const;
+export const FILTER_PRESETS: { name: string; filter: Filter }[] = [
+  { name: 'Normal', filter: {} },
+  { name: 'Cerah', filter: { brightness: 112, saturate: 115 } },
+  { name: 'Hangat', filter: { sepia: 25, saturate: 120 } },
+  { name: 'Vintage', filter: { sepia: 45, contrast: 90, brightness: 105 } },
+  { name: 'Dramatis', filter: { contrast: 135, saturate: 85 } },
+  { name: 'Hitam putih', filter: { grayscale: 100, contrast: 110 } },
+];
+export function cssFilter(f: Filter | undefined): string {
+  const parts = (Object.keys(FILTER_DEFAULTS) as (keyof typeof FILTER_DEFAULTS)[])
+    .filter(k => f?.[k] !== undefined && f[k] !== FILTER_DEFAULTS[k])
+    .map(k => `${k}(${f![k]}%)`);
+  return parts.length ? parts.join(' ') : 'none';
+}
 export interface TextLayer extends Base {
   type: 'text'; text: string; fontFamily: string; fontSize: number; fill: string; align: 'left' | 'center' | 'right';
   fontStyle?: 'normal' | 'bold' | 'italic'; letterSpacing?: number;

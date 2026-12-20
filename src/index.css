@@ -51,3 +51,7 @@ input[type='number'] { width: 76px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 6px; scrollbar-width: none; }
 .chips button { flex: none; border-radius: 999px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 .chips button.on { background: #ff2d78; color: #fff; border-color: #ff2d78; }
+.panel details { margin: 4px 0; }
+.panel summary { cursor: pointer; font-size: 14px; }
+.slider { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.slider input { flex: 1; }
