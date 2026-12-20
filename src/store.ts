@@ -37,9 +37,10 @@ export async function tombstones(): Promise<Map<string, Tombstone>> {
 }
 export const dropTombstone = (id: string) => del(`gone:${id}`, db);
 
-// Photo/video ids are random and never change content, so "uploaded once" stays true.
-export const isUploaded = async (id: string) => !!(await get(`up:${id}`, db));
-export const markUploaded = (id: string) => set(`up:${id}`, 1, db);
+// Photo/video ids are random and never change content, so "uploaded once" stays true —
+// per account: signing in with another account must upload them again.
+export const isUploaded = async (account: string, id: string) => !!(await get(`up:${account}:${id}`, db));
+export const markUploaded = (account: string, id: string) => set(`up:${account}:${id}`, 1, db);
 export const putBlobAs = (id: string, blob: Blob) => set(`blob:${id}`, blob, db);
 
 export async function putBlob(blob: Blob): Promise<string> {

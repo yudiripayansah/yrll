@@ -14,6 +14,7 @@ import {
 export interface RemoteRow { id: string; updatedAt: number; deleted: boolean }
 
 export interface Remote {
+  account: string; // whose server this is: upload marks are kept per account
   list(): Promise<RemoteRow[]>;
   get(id: string): Promise<Project | null>;
   put(p: Project): Promise<void>;
@@ -26,11 +27,11 @@ export interface SyncResult { pushed: number; pulled: number; deleted: number; e
 
 async function push(r: Remote, p: Project, force: boolean) {
   for (const id of blobIds(p)) {
-    if (!force && await isUploaded(id)) continue;
+    if (!force && await isUploaded(r.account, id)) continue;
     const blob = await getBlob(id);
     if (!blob) continue; // already missing on this device: nothing to send
     await r.upload(id, blob);
-    await markUploaded(id);
+    await markUploaded(r.account, id);
   }
   await r.put(p); // only after every photo is up: a server row never points at a missing photo
 }
@@ -40,7 +41,7 @@ async function pull(r: Remote, id: string, errors: string[]) {
   if (!p) return false;
   for (const b of blobIds(p)) {
     if (await getBlob(b)) continue;
-    try { await putBlobAs(b, await r.download(b)); await markUploaded(b); }
+    try { await putBlobAs(b, await r.download(b)); await markUploaded(r.account, b); }
     catch (e) { errors.push(`${p.name}: foto ${b.slice(0, 6)} tidak terunduh (${(e as Error).message})`); }
   }
   await saveProject(p);
@@ -85,6 +86,7 @@ export function supabaseRemote(sb: SupabaseClient, userId: string): Remote {
   const media = () => sb.storage.from('media');
   const ok = <T>({ data, error }: { data: T; error: { message: string } | null }) => { if (error) throw new Error(error.message); return data; };
   return {
+    account: userId,
     list: async () => (ok(await sb.from('projects').select('id, updated_at, deleted')) ?? [])
       .map((x: { id: string; updated_at: number; deleted: boolean }) => ({ id: x.id, updatedAt: Number(x.updated_at), deleted: x.deleted })),
     get: async id => (ok(await sb.from('projects').select('data').eq('id', id).maybeSingle()) as { data: Project | null } | null)?.data ?? null,

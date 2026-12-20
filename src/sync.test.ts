@@ -8,12 +8,13 @@ import { syncOnce, type Remote, type RemoteRow } from './sync';
 const photo = (blobId: string) => ({ id: blobId + '-l', type: 'photo' as const, blobId, x: 0, y: 0, width: 10, height: 10, rotation: 0 });
 
 // In-memory stand-in for the Supabase table + storage bucket.
-function fakeRemote() {
+function fakeRemote(account = 'akun-1') {
   const rows = new Map<string, RemoteRow & { data: Project | null }>();
   const files = new Map<string, Blob>();
   const uploads: string[] = [];
   let failUpload: string | null = null;
   const r: Remote = {
+    account,
     list: async () => [...rows.values()].map(({ id, updatedAt, deleted }) => ({ id, updatedAt, deleted })),
     get: async id => rows.get(id)?.data ?? null,
     put: async p => { rows.set(p.id, { id: p.id, updatedAt: p.updatedAt, deleted: false, data: structuredClone(p) }); },
@@ -145,4 +146,13 @@ test('only: pushes just that project and never pulls or deletes', async () => {
   expect(f.rows.has(mine.id)).toBe(true);
   expect(f.rows.has(other.id)).toBe(false);
   expect(await loadProject(theirs.id)).toBeUndefined();
+});
+
+test('photos marked as uploaded for one account are still uploaded to another account', async () => {
+  const b = await putBlob(new Blob(['x']));
+  await saveProject({ ...newProject('pindah akun'), layers: [photo(b)] });
+  await syncOnce(fakeRemote('akun-tes').r);
+  const real = fakeRemote('akun-asli');
+  await syncOnce(real.r);
+  expect(real.files.has(b)).toBe(true);
 });
