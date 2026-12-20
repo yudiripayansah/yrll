@@ -291,6 +291,10 @@ Keputusan:
 ## Status (20 Des 2026)
 
 - **Fase 1 selesai** (Task 1–8), plus **20 template** (diminta di tengah jalan): `src/templates.ts`. Slot foto kosong = `PhotoLayer` dengan `blobId: ''`; tombol Isi/Ganti foto memakai `coverCrop`.
+- **116 template** dalam 17 kategori, tiap kategori punya gaya visual sendiri; 16 template panjang (10–31 slide). Batas slide **35** (Instagram 20, TikTok lebih); tombol Duplikat/Hapus slide.
+- **Fase 1.6 selesai:** video di kanvas dan slot; slide berisi video diekspor jadi MP4 (sinkron, dengan audio).
+- **Fase 2 selesai:** undo/redo, filter foto/video (6 preset + slider), snap ke tepi/tengah slide, zoom/geser foto di bingkai template, stiker emoji + PNG transparan, backup/impor `.yrll`. Font self-host sudah ada sejak template.
+- **Belum:** Fase 1.5 (Vercel), 1.7 (login + sync), 3–5 (Tauri) — butuh akun kamu / install Rust, menunggu persetujuan.
 - Keputusan selama pengerjaan dicatat di `.superpowers/sdd/RENCANA-KERJA/progress.md` (baris `Ruling:`).
 
 ## Fase berikutnya (garis besar — tiap fase dibuat rencana detailnya sendiri saat akan dimulai)
@@ -299,7 +303,7 @@ Keputusan:
 - Hubungkan repo ke Vercel: build `npm run build`, output `dist`. Routing pakai hash, jadi tidak perlu rewrite.
 - Dengan HTTPS: tombol "Bagikan" (share sheet) dan install PWA aktif di HP; tes install di 4 platform (Task 8 Step 3).
 
-### Fase 1.6 — Video di slot dan kanvas (±3–5 hari)
+### Fase 1.6 — Video di slot dan kanvas ✅
 - `VideoLayer` (blob video di IndexedDB) diputar di kanvas lewat `Konva.Image` dengan elemen `<video>`; bisa mengisi slot template seperti foto.
 - Ekspor: slide tanpa video → JPG; slide yang berisi video → MP4 per slide (WebCodecs + muxer MP4, tanpa server). Video panorama yang melewati batas slide dipotong per slide dengan frame yang sinkron.
 - Batas: maksimal 60 detik per slide (aturan Instagram); audio diambil dari video asli; Safari dan Chrome perlu dites terpisah (dukungan encoder berbeda).
@@ -309,7 +313,7 @@ Keputusan:
 - Lapisan sync di `store.ts` (satu-satunya pintu akses data); offline tetap jalan, sync saat online.
 - Dikerjakan sebelum Tauri, karena login di aplikasi native butuh setup deep link.
 
-### Fase 2 — Editor lebih lengkap (±3–5 hari)
+### Fase 2 — Editor lebih lengkap ✅
 - Filter foto: `Konva.Filters.Brighten / Contrast / HSL`, disimpan di `PhotoLayer.filters`.
 - Atur ulang crop foto di dalam frame secara manual (crop otomatis "cover" sudah ada).
 - Sticker = impor PNG transparan (memakai photo layer yang sudah ada).
@@ -341,9 +345,9 @@ Keputusan:
 |---|---|
 | Fase 1 (Task 1–8) + 20 template | ✅ selesai |
 | Fase 1.5 Vercel | 0,5 hari |
-| Fase 1.6 Video | 3–5 hari |
+| Fase 1.6 Video | ✅ selesai |
 | Fase 1.7 Login + sync | 3–4 hari |
-| Fase 2 | 3–5 hari |
+| Fase 2 | ✅ selesai |
 | Fase 3 | 1–2 hari |
 | Fase 4 | 1–2 hari |
 | Fase 5 | 1–2 hari |
