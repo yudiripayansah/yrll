@@ -1,5 +1,5 @@
 import { FONTS } from './fonts';
-import { FILTER_DEFAULTS, FILTER_PRESETS, type Filter, type Layer, type ShapeLayer, type TextLayer } from './model';
+import { cropParams, FILTER_DEFAULTS, FILTER_PRESETS, panZoomCrop, type Filter, type PanZoom, type PhotoLayer, type Layer, type ShapeLayer, type TextLayer } from './model';
 
 const SLIDERS: [keyof Filter, string, number][] = [['brightness', 'Kecerahan', 200], ['contrast', 'Kontras', 200], ['saturate', 'Saturasi', 200], ['sepia', 'Hangat', 100]];
 
@@ -57,6 +57,7 @@ export function LayerPanel(props: {
               </label>
             ))}
           </details>
+          {layer.crop && layer.media && <CropSliders layer={layer} onChange={onChange} />}
         </>
       )}
       {layer.type === 'photo' && !layer.blobId && layer.hint && <p className="hint">💡 {layer.hint}</p>}
@@ -74,5 +75,20 @@ export function LayerPanel(props: {
         <button className="danger" onClick={onRemove}>Hapus</button>
       </div>
     </div>
+  );
+}
+
+// Zoom and pan a photo inside its template frame.
+function CropSliders({ layer, onChange }: { layer: PhotoLayer; onChange: (patch: Partial<PhotoLayer>) => void }) {
+  const media = layer.media!;
+  const v = cropParams(media, layer.crop!);
+  const set = (patch: Partial<PanZoom>) => onChange({ crop: panZoomCrop(media, { w: layer.width, h: layer.height }, { ...v, ...patch }) });
+  return (
+    <details>
+      <summary>Atur posisi foto di bingkai</summary>
+      <label className="slider">Zoom<input type="range" min={1} max={3} step={0.01} value={v.zoom} onChange={e => set({ zoom: Number(e.target.value) })} /></label>
+      <label className="slider">Kiri–kanan<input type="range" min={0} max={1} step={0.01} value={v.fx} onChange={e => set({ fx: Number(e.target.value) })} /></label>
+      <label className="slider">Atas–bawah<input type="range" min={0} max={1} step={0.01} value={v.fy} onChange={e => set({ fy: Number(e.target.value) })} /></label>
+    </details>
   );
 }

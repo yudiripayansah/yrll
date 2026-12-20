@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
+import { panZoomCrop, cropParams, coverCrop, snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -140,5 +140,23 @@ describe('snapOffset', () => {
   });
   test('nothing within tolerance: no move', () => {
     expect(snapOffset(p, { x: 300, y: 300, width: 100, height: 100 }, 10)).toEqual({ dx: 0, dy: 0 });
+  });
+});
+
+describe('panZoomCrop', () => {
+  const media = { w: 2000, h: 1000 }, frame = { w: 500, h: 500 };
+  test('zoom 1 centred equals coverCrop', () => {
+    expect(panZoomCrop(media, frame, { zoom: 1, fx: 0.5, fy: 0.5 })).toEqual(coverCrop(2000, 1000, 500, 500));
+  });
+  test('zoom 2 pinned to the left bottom', () => {
+    expect(panZoomCrop(media, frame, { zoom: 2, fx: 0, fy: 1 })).toEqual({ x: 0, y: 500, width: 500, height: 500 });
+  });
+  test('cropParams reads the sliders back from a crop', () => {
+    const v = { zoom: 1.5, fx: 0.25, fy: 0.8 };
+    const back = cropParams(media, panZoomCrop(media, frame, v));
+    expect(back.zoom).toBeCloseTo(1.5); expect(back.fx).toBeCloseTo(0.25); expect(back.fy).toBeCloseTo(0.8);
+  });
+  test('an axis with no room to move reads as centred', () => {
+    expect(cropParams(media, coverCrop(2000, 1000, 500, 500)).fy).toBe(0.5);
   });
 });

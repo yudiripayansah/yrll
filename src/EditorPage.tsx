@@ -190,7 +190,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
       const { blob, w, h, video } = await importMedia(file);
       const crop = coverCrop(w, h, target.width, target.height);
       const blobId = await putBlob(blob);
-      changeLayer(target.id, { blobId, crop, video });
+      changeLayer(target.id, { blobId, crop, video, media: { w, h } });
     } catch (e) {
       alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
     } finally {

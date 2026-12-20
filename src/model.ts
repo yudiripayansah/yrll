@@ -16,7 +16,7 @@ interface Base { id: string; x: number; y: number; width: number; height: number
 // crop = source-pixel area shown in the frame.
 // video: the blob is a video (plays in the editor, exports as MP4); muted: leave its sound out of the export.
 export interface PhotoLayer extends Base {
-  type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean; filter?: Filter;
+  type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean; filter?: Filter; media?: Size;
 }
 export interface Crop { x: number; y: number; width: number; height: number }
 
@@ -126,6 +126,21 @@ export function coverCrop(iw: number, ih: number, fw: number, fh: number): Crop 
   const k = Math.min(iw / fw, ih / fh);
   const width = fw * k, height = fh * k;
   return { x: (iw - width) / 2, y: (ih - height) / 2, width, height };
+}
+
+export interface Size { w: number; h: number }
+export interface PanZoom { zoom: number; fx: number; fy: number } // zoom >= 1 (1 = cover); fx/fy 0..1 = left/top .. right/bottom
+
+// Manual crop inside a fixed frame: zoom in from the cover crop, then slide the window.
+export function panZoomCrop(media: Size, frame: Size, { zoom, fx, fy }: PanZoom): Crop {
+  const c = coverCrop(media.w, media.h, frame.w, frame.h);
+  const width = c.width / zoom, height = c.height / zoom;
+  return { x: (media.w - width) * fx, y: (media.h - height) * fy, width, height };
+}
+export function cropParams(media: Size, c: Crop): PanZoom {
+  const cover = Math.min(media.w / c.width, media.h / c.height);
+  const pos = (at: number, room: number) => (room > 0.5 ? at / room : 0.5);
+  return { zoom: cover, fx: pos(c.x, media.w - c.width), fy: pos(c.y, media.h - c.height) };
 }
 
 // Per-layer canvas is (w*pr) x (h*pr); iOS Safari blanks canvases over ~16.7M px.
