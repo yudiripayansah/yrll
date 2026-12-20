@@ -6,12 +6,35 @@ import {
   MAX_SLIDES, moveLayer, removeLayer, setAspect, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
+import { canShareFiles, downloadAll, shareOrDownload } from './share';
+import { exportSlides } from './slice';
 import { deleteBlob, downscaleImage, loadProject, putBlob, saveProject } from './store';
+
+function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
+  const [urls] = useState(() => files.map(f => URL.createObjectURL(f)));
+  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
+  return (
+    <div className="overlay" role="dialog" aria-label="Hasil ekspor">
+      <div className="dialog">
+        <div className="thumbs">
+          {urls.map((u, i) => <img key={u} src={u} alt={`Slide ${i + 1}`} />)}
+        </div>
+        <p>{files.length} gambar siap. Urutannya sudah sesuai slide.</p>
+        <div className="row tools">
+          {canShareFiles(files) && <button className="primary" onClick={() => shareOrDownload(files)}>Bagikan</button>}
+          <button onClick={() => downloadAll(files)}>Unduh semua</button>
+          <button onClick={onClose}>Tutup</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function EditorPage({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null | undefined>(undefined);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
+  const [exported, setExported] = useState<File[] | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -90,6 +113,18 @@ export function EditorPage({ projectId }: { projectId: string }) {
     setSelectedId(layer.id);
   };
 
+  const doExport = async () => {
+    setSelectedId(null);
+    setBusy('Mengekspor…');
+    try {
+      setExported(await exportSlides(stageRef.current!, project));
+    } catch (e) {
+      alert(`Ekspor gagal: ${(e as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const remove = (l: Layer) => {
     update(p => removeLayer(p, l.id));
     if (l.type === 'photo') deleteBlob(l.blobId);
@@ -126,10 +161,11 @@ export function EditorPage({ projectId }: { projectId: string }) {
         <div className="row tools">
           <button onClick={() => fileRef.current?.click()}>+ Foto</button>
           <button onClick={addText}>+ Teks</button>
-          <button className="primary" disabled>Ekspor</button>
+          <button className="primary" onClick={doExport}>Ekspor</button>
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
       </footer>
+      {exported && <ExportDialog files={exported} onClose={() => setExported(null)} />}
       {busy && <div className="overlay">{busy}</div>}
     </div>
   );

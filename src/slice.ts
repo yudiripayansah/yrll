@@ -21,6 +21,10 @@ export async function exportSlides(stage: Konva.Stage, p: Project): Promise<File
   hidden.forEach(n => n.hide());
   try {
     await document.fonts.ready;
+    // Photos load async from IndexedDB; wait (max 5 s) so no slide exports blank.
+    for (let t = 0; t < 50 && stage.find('Image').some(n => !(n as Konva.Image).image()); t++) {
+      await new Promise(r => setTimeout(r, 100));
+    }
     const files: File[] = [];
     for (const [i, r] of sliceRects(p).entries()) {
       const canvas = stage.toCanvas({ x: r.x * s, y: r.y * s, width: r.width * s, height: r.height * s, pixelRatio: 1 / s });
