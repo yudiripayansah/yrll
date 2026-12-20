@@ -59,7 +59,7 @@ export function ProjectList() {
   return (
     <div className="home">
       <header className="home-head">
-        <h1>yrll</h1>
+        <h1 className="logo"><img src="/favicon.svg" alt="" width={40} height={40} />yrll</h1>
         <label className="button">
           Impor backup
           {/* no accept filter: iOS greys out unknown extensions; the file's magic bytes are checked instead */}

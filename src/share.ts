@@ -18,7 +18,17 @@ export async function shareOrDownload(files: File[]): Promise<'shared' | 'downlo
   return 'downloaded';
 }
 
+// Desktop app (Tauri): the webview cannot download, so ask for a folder once and write the files there.
+async function saveToFolder(files: File[]): Promise<void> {
+  const [{ open }, { writeFile }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')]);
+  const dir = await open({ directory: true, title: 'Simpan ke folder' });
+  if (!dir) return;
+  for (const f of files) await writeFile(`${dir}/${f.name}`, new Uint8Array(await f.arrayBuffer()));
+  alert(`${files.length} file disimpan di ${dir}`);
+}
+
 export async function downloadAll(files: File[]): Promise<void> {
+  if ('__TAURI_INTERNALS__' in globalThis) return saveToFolder(files);
   for (const [i, f] of files.entries()) {
     if (i) await new Promise(r => setTimeout(r, 200)); // Chrome blocks bursts of downloads
     const a = document.createElement('a');

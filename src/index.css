@@ -57,3 +57,5 @@ input[type='number'] { width: 76px; }
 .slider input { flex: 1; }
 .stickers button { font-size: 26px; padding: 4px 8px; min-width: 0; }
 .home-head h1 { margin-right: auto; }
+.logo { display: flex; align-items: center; gap: 10px; font-family: Poppins, sans-serif; font-weight: 700; letter-spacing: -0.03em; color: #ff2d78; }
+.logo img { border-radius: 10px; }

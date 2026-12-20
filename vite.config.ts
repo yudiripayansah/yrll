@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      disable: !!process.env.TAURI_ENV_PLATFORM, // no service worker inside the desktop app
       registerType: 'autoUpdate',
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] }, // fonts too, for offline
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
