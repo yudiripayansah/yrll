@@ -1,0 +1,97 @@
+import type Konva from 'konva';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Layer as KLayer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
+import { canvasSize, SLIDE_SIZES, type Layer, type Project } from './model';
+
+export interface CanvasProps {
+  project: Project;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onChange: (layerId: string, patch: Partial<Layer>) => void;
+  stageRef: RefObject<Konva.Stage | null>;
+}
+
+export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: CanvasProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trRef = useRef<Konva.Transformer>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(wrapRef.current!);
+    return () => ro.disconnect();
+  }, []);
+
+  const { w, h } = canvasSize(project);
+  const slide = SLIDE_SIZES[project.aspect];
+  // Fit the whole strip if it is readable; otherwise keep one slide ~85% of the
+  // viewport wide and let the wrapper scroll horizontally (phones).
+  const fitAll = Math.min(box.w / w, box.h / h);
+  const oneSlide = Math.min(box.h / h, (box.w * 0.85) / slide.w);
+  const scale = Math.max(fitAll, oneSlide) || 0.0001;
+
+  const selected = project.layers.find(l => l.id === selectedId);
+  useEffect(() => {
+    const tr = trRef.current;
+    const stage = stageRef.current;
+    if (!tr || !stage) return;
+    const node = selectedId ? stage.findOne((n: Konva.Node) => n.id() === selectedId) : undefined;
+    tr.nodes(node ? [node] : []);
+  }, [selectedId, project, stageRef]);
+
+  const common = (l: Layer) => ({
+    id: l.id, x: l.x, y: l.y, width: l.width, rotation: l.rotation, draggable: true,
+    onMouseDown: () => onSelect(l.id),
+    onTouchStart: () => onSelect(l.id),
+    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onChange(l.id, { x: e.target.x(), y: e.target.y() }),
+    onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
+      const n = e.target;
+      const patch = {
+        x: n.x(), y: n.y(), rotation: n.rotation(),
+        width: Math.max(20, n.width() * n.scaleX()), height: Math.max(20, n.height() * n.scaleY()),
+      };
+      n.scale({ x: 1, y: 1 });
+      onChange(l.id, patch);
+    },
+  });
+
+  return (
+    <div ref={wrapRef} className="canvas-wrap">
+      <Stage
+        ref={stageRef}
+        width={w * scale}
+        height={h * scale}
+        scaleX={scale}
+        scaleY={scale}
+        onMouseDown={e => e.target === e.target.getStage() && onSelect(null)}
+      >
+        <KLayer>
+          {/* preventDefault off so a finger on the background still scrolls the wrapper */}
+          <Rect width={w} height={h} fill={project.background} preventDefault={false} onMouseDown={() => onSelect(null)} onTouchStart={() => onSelect(null)} />
+          {project.layers.map(l =>
+            l.type === 'text' ? (
+              <Text key={l.id} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize} fill={l.fill} align={l.align} />
+            ) : null,
+          )}
+        </KLayer>
+        <KLayer name="guides" listening={false}>
+          {Array.from({ length: project.slides - 1 }, (_, i) => (
+            <Line key={i} points={[(i + 1) * slide.w, 0, (i + 1) * slide.w, h]} stroke="#ff2d78" strokeWidth={2 / scale} dash={[8 / scale, 6 / scale]} />
+          ))}
+        </KLayer>
+        <KLayer>
+          <Transformer
+            ref={trRef}
+            rotationSnaps={[0, 90, 180, 270]}
+            anchorSize={14}
+            keepRatio={selected?.type === 'photo'}
+            enabledAnchors={selected?.type === 'text'
+              ? ['middle-left', 'middle-right']
+              : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+            boundBoxFunc={(oldBox, newBox) => (newBox.width < 20 || newBox.height < 20 ? oldBox : newBox)}
+          />
+        </KLayer>
+      </Stage>
+    </div>
+  );
+}
