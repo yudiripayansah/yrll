@@ -1,0 +1,52 @@
+export type Aspect = '1:1' | '4:5' | '3:4' | '9:16';
+
+export const SLIDE_SIZES: Record<Aspect, { w: number; h: number }> = {
+  '1:1': { w: 1080, h: 1080 },
+  '4:5': { w: 1080, h: 1350 },
+  '3:4': { w: 1080, h: 1440 },
+  '9:16': { w: 1080, h: 1920 },
+};
+export const MAX_SLIDES = 20;
+
+interface Base { id: string; x: number; y: number; width: number; height: number; rotation: number }
+export interface PhotoLayer extends Base { type: 'photo'; blobId: string }
+export interface TextLayer extends Base {
+  type: 'text'; text: string; fontFamily: string; fontSize: number; fill: string; align: 'left' | 'center' | 'right';
+}
+export type Layer = PhotoLayer | TextLayer;
+
+// Coordinates are export pixels (slide width 1080), never screen pixels.
+export interface Project {
+  id: string; name: string; aspect: Aspect; slides: number; background: string; layers: Layer[]; updatedAt: number;
+}
+
+export function newProject(name = 'Untitled'): Project {
+  return { id: crypto.randomUUID(), name, aspect: '4:5', slides: 3, background: '#ffffff', layers: [], updatedAt: Date.now() };
+}
+
+export function canvasSize(p: Project): { w: number; h: number } {
+  const s = SLIDE_SIZES[p.aspect];
+  return { w: s.w * p.slides, h: s.h };
+}
+
+// Layers are never touched here: reducing slides only hides what lies beyond.
+export function setSlides(p: Project, n: number): Project {
+  return { ...p, slides: Math.min(MAX_SLIDES, Math.max(1, Math.floor(n))) };
+}
+
+export function setAspect(p: Project, aspect: Aspect): Project {
+  return { ...p, aspect };
+}
+
+export function moveLayer(p: Project, id: string, dir: 'up' | 'down'): Project {
+  const i = p.layers.findIndex(l => l.id === id);
+  const j = dir === 'up' ? i + 1 : i - 1;
+  if (i < 0 || j < 0 || j >= p.layers.length) return p;
+  const layers = [...p.layers];
+  [layers[i], layers[j]] = [layers[j], layers[i]];
+  return { ...p, layers };
+}
+
+export function removeLayer(p: Project, id: string): Project {
+  return { ...p, layers: p.layers.filter(l => l.id !== id) };
+}
