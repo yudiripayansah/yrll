@@ -125,7 +125,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const addText = () => {
     const i = visibleSlide();
     const layer: Layer = {
-      id: uid(), type: 'text', text: 'Teks', fontFamily: 'system-ui', fontSize: 120,
+      id: uid(), type: 'text', text: 'Teks', fontFamily: 'Poppins', fontSize: 120,
       fill: '#111111', align: 'center', rotation: 0, width: 800, height: 150,
       x: i * slide.w + (slide.w - 800) / 2, y: slide.h / 2 - 75,
     };
@@ -164,6 +164,16 @@ export function EditorPage({ projectId }: { projectId: string }) {
     }
   };
 
+  const addShape = () => {
+    const i = visibleSlide();
+    const layer: Layer = {
+      id: uid(), type: 'shape', shape: 'rect', fill: '#ff2d78', cornerRadius: 40, rotation: 0,
+      width: 600, height: 300, x: i * slide.w + (slide.w - 600) / 2, y: slide.h / 2 - 150,
+    };
+    update(p => ({ ...p, layers: [...p.layers, layer] }));
+    setSelectedId(layer.id);
+  };
+
   const remove = (l: Layer) => {
     update(p => removeLayer(p, l.id));
     setSelectedId(null);
@@ -200,6 +210,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
         <div className="row tools">
           <button onClick={() => fileRef.current?.click()}>+ Foto</button>
           <button onClick={addText}>+ Teks</button>
+          <button onClick={addShape}>+ Bentuk</button>
           <button className="primary" onClick={doExport}>Ekspor</button>
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />

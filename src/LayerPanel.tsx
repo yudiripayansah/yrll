@@ -1,6 +1,5 @@
-import type { Layer, TextLayer } from './model';
-
-const FONTS = ['system-ui', 'Georgia', 'Times New Roman', 'Arial', 'Helvetica', 'Courier New', 'Impact'];
+import { FONTS } from './fonts';
+import type { Layer, ShapeLayer, TextLayer } from './model';
 
 export function LayerPanel(props: {
   layer: Layer;
@@ -11,6 +10,7 @@ export function LayerPanel(props: {
 }) {
   const { layer, onChange, onMove, onRemove, onReplacePhoto } = props;
   const t = (patch: Partial<TextLayer>) => onChange(patch);
+  const sh = (patch: Partial<ShapeLayer>) => onChange(patch);
   return (
     <div className="panel">
       {layer.type === 'text' && (
@@ -22,6 +22,7 @@ export function LayerPanel(props: {
             </select>
             <input key={layer.id} type="number" min={8} max={1000} defaultValue={layer.fontSize} onChange={e => { const v = Number(e.target.value); if (v >= 8) t({ fontSize: Math.min(1000, v) }); }} aria-label="Ukuran font" />
             <input type="color" value={layer.fill} onChange={e => t({ fill: e.target.value })} aria-label="Warna teks" />
+            <button className={layer.fontStyle === 'bold' ? 'on' : ''} onClick={() => t({ fontStyle: layer.fontStyle === 'bold' ? 'normal' : 'bold' })} aria-label="Tebal"><b>B</b></button>
             {(['left', 'center', 'right'] as const).map(a => (
               <button key={a} className={layer.align === a ? 'on' : ''} onClick={() => t({ align: a })}>
                 {a === 'left' ? '⇤' : a === 'center' ? '↔' : '⇥'}
@@ -30,6 +31,15 @@ export function LayerPanel(props: {
           </div>
         </>
       )}
+      {layer.type === 'shape' && (
+        <div className="row">
+          <label className="row">Warna <input type="color" value={layer.fill} onChange={e => sh({ fill: e.target.value })} /></label>
+          <label className="row">Transparansi
+            <input type="range" min={0.1} max={1} step={0.05} value={layer.opacity ?? 1} onChange={e => sh({ opacity: Number(e.target.value) })} />
+          </label>
+        </div>
+      )}
+      {layer.type === 'photo' && !layer.blobId && layer.hint && <p className="hint">💡 {layer.hint}</p>}
       <div className="row">
         {layer.type === 'photo' && (
           <button className="primary" onClick={onReplacePhoto}>{layer.blobId ? 'Ganti foto' : 'Isi foto'}</button>

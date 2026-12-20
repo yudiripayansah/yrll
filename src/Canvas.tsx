@@ -1,7 +1,9 @@
 import type Konva from 'konva';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
-import { canvasSize, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project } from './model';
+import { Ellipse, Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
+import { fontsReady } from './fonts';
+import { canvasSize, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
+import { sceneCanvas } from './scenes';
 import { getBlob } from './store';
 
 function usePhoto(blobId: string): HTMLImageElement | undefined {
@@ -29,7 +31,7 @@ function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, u
   return <KImage {...props} height={layer.height} image={img} crop={layer.crop} />;
 }
 
-// Empty template slot: grey box with a "+" drawn at its centre (scales with the box).
+// Empty template slot: an illustration of what fits there plus a hint pill.
 function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
   return (
     <Shape
@@ -37,16 +39,21 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
       height={layer.height}
       fill="#d1d1d6"
       sceneFunc={(ctx, shape) => {
-        const w = shape.width(), h = shape.height(), s = Math.min(w, h) * 0.08;
+        const w = shape.width(), h = shape.height();
+        ctx.drawImage(sceneCanvas(layer.scene ?? 'sunset', w, h), 0, 0, w, h);
+        const label = `+ ${layer.hint ?? 'Isi foto'}`;
+        const fs = Math.max(26, Math.min(w, h) * 0.045);
+        ctx.setAttr('font', `600 ${fs}px Poppins, system-ui, sans-serif`);
+        const tw = Math.min(ctx.measureText(label).width, w * 0.86);
+        const pw = tw + fs * 1.4, ph = fs * 1.9, px = (w - pw) / 2, py = h - ph - Math.min(w, h) * 0.06;
         ctx.beginPath();
-        ctx.rect(0, 0, w, h);
-        ctx.fillStrokeShape(shape);
-        ctx.beginPath();
-        ctx.moveTo(w / 2 - s, h / 2); ctx.lineTo(w / 2 + s, h / 2);
-        ctx.moveTo(w / 2, h / 2 - s); ctx.lineTo(w / 2, h / 2 + s);
-        ctx.setAttr('strokeStyle', '#8e8e93');
-        ctx.setAttr('lineWidth', s / 3);
-        ctx.stroke();
+        ctx.roundRect(px, py, pw, ph, ph / 2);
+        ctx.setAttr('fillStyle', 'rgba(255,255,255,0.88)');
+        ctx.fill();
+        ctx.setAttr('fillStyle', '#1c1c1e');
+        ctx.setAttr('textAlign', 'center');
+        ctx.setAttr('textBaseline', 'middle');
+        ctx.fillText(label, w / 2, py + ph / 2, w * 0.86);
       }}
       hitFunc={(ctx, shape) => {
         ctx.beginPath();
@@ -55,6 +62,14 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
       }}
     />
   );
+}
+
+// Ellipse is centre-anchored in Konva; offset makes it top-left anchored like every other layer.
+function ShapeNode({ layer, ...props }: { layer: ShapeLayer } & Record<string, unknown>) {
+  const style = { fill: layer.fill, stroke: layer.stroke, strokeWidth: layer.strokeWidth, opacity: layer.opacity ?? 1 };
+  return layer.shape === 'ellipse'
+    ? <Ellipse {...props} {...style} height={layer.height} radiusX={layer.width / 2} radiusY={layer.height / 2} offsetX={-layer.width / 2} offsetY={-layer.height / 2} />
+    : <Rect {...props} {...style} height={layer.height} cornerRadius={layer.cornerRadius ?? 0} />;
 }
 
 // Phones: a finger on an unselected layer must scroll the strip, not drag the layer.
@@ -72,6 +87,8 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
   const wrapRef = useRef<HTMLDivElement>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [fontTick, setFontTick] = useState(0);
+  useEffect(() => { fontsReady.then(() => setFontTick(1)); }, []);
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
@@ -113,7 +130,7 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
     if (!tr || !stage) return;
     const node = selectedId ? stage.findOne((n: Konva.Node) => n.id() === selectedId) : undefined;
     tr.nodes(node ? [node] : []);
-  }, [selectedId, project, stageRef]);
+  }, [selectedId, project, stageRef, fontTick]);
 
   const common = (l: Layer) => ({
     id: l.id, x: l.x, y: l.y, width: l.width, rotation: l.rotation,
@@ -148,9 +165,14 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
           <Rect width={w} height={h} fill={project.background} preventDefault={false} onMouseDown={() => onSelect(null)} onTap={() => onSelect(null)} />
           {project.layers.map(l =>
             l.type === 'text' ? (
-              <Text key={l.id} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize} fill={l.fill} align={l.align} />
+              <Text key={`${l.id}-${fontTick}`} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize}
+                fontStyle={l.fontStyle ?? 'normal'} letterSpacing={l.letterSpacing ?? 0} fill={l.fill} align={l.align} />
+            ) : l.type === 'shape' ? (
+              <ShapeNode key={l.id} {...common(l)} layer={l} />
+            ) : l.blobId ? (
+              <PhotoNode key={l.id} {...common(l)} layer={l} />
             ) : (
-              l.blobId ? <PhotoNode key={l.id} {...common(l)} layer={l} /> : <SlotNode key={l.id} {...common(l)} layer={l} />
+              <SlotNode key={l.id} {...common(l)} layer={l} />
             ),
           )}
         </KLayer>
@@ -165,7 +187,7 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
             ref={trRef}
             rotationSnaps={[0, 90, 180, 270]}
             anchorSize={14}
-            keepRatio={selected?.type === 'photo'}
+            keepRatio={selected?.type === 'photo' && !!selected.blobId}
             enabledAnchors={selected?.type === 'text'
               ? ['middle-left', 'middle-right']
               : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}

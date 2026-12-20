@@ -1,3 +1,5 @@
+import type { Scene } from './scenes';
+
 export type Aspect = '1:1' | '4:5' | '3:4' | '9:16';
 
 export const SLIDE_SIZES: Record<Aspect, { w: number; h: number }> = {
@@ -9,13 +11,19 @@ export const SLIDE_SIZES: Record<Aspect, { w: number; h: number }> = {
 export const MAX_SLIDES = 20;
 
 interface Base { id: string; x: number; y: number; width: number; height: number; rotation: number }
-// blobId '' = empty slot from a template. crop = source-pixel area shown in the frame.
-export interface PhotoLayer extends Base { type: 'photo'; blobId: string; crop?: Crop }
+// blobId '' = empty slot from a template, drawn as `scene` with `hint` ("what goes here").
+// crop = source-pixel area shown in the frame.
+export interface PhotoLayer extends Base { type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string }
 export interface Crop { x: number; y: number; width: number; height: number }
 export interface TextLayer extends Base {
   type: 'text'; text: string; fontFamily: string; fontSize: number; fill: string; align: 'left' | 'center' | 'right';
+  fontStyle?: 'normal' | 'bold' | 'italic'; letterSpacing?: number;
 }
-export type Layer = PhotoLayer | TextLayer;
+// Colour blocks, frames, badges, price tags, timeline lines, confetti.
+export interface ShapeLayer extends Base {
+  type: 'shape'; shape: 'rect' | 'ellipse'; fill: string; cornerRadius?: number; stroke?: string; strokeWidth?: number; opacity?: number;
+}
+export type Layer = PhotoLayer | TextLayer | ShapeLayer;
 
 // Coordinates are export pixels (slide width 1080), never screen pixels.
 export interface Project {

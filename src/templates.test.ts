@@ -1,10 +1,27 @@
 import { expect, test } from 'vitest';
 import { canvasSize, coverCrop, MAX_SLIDES } from './model';
+import { SCENES } from './scenes';
 import { fromTemplate, TEMPLATES } from './templates';
 
-test('there are exactly 20 templates with unique names', () => {
-  expect(TEMPLATES).toHaveLength(20);
-  expect(new Set(TEMPLATES.map(t => t.name)).size).toBe(20);
+test('100 templates: 20 basics + 80 across 16 categories of 5, unique names', () => {
+  expect(TEMPLATES).toHaveLength(100);
+  expect(new Set(TEMPLATES.map(t => t.name)).size).toBe(100);
+  const byCat = new Map<string, typeof TEMPLATES>();
+  for (const t of TEMPLATES) byCat.set(t.category, [...(byCat.get(t.category) ?? []), t]);
+  expect(byCat.get('Dasar')).toHaveLength(20);
+  expect(byCat.size).toBe(17);
+  for (const [cat, list] of byCat) if (cat !== 'Dasar') expect(list).toHaveLength(5);
+  for (const c of ['Jalan-jalan', 'Jualan sepatu', 'Jualan baju', 'Jualan makanan', 'Action figure', 'Masa kecil', 'Ulang tahun', 'Anniversary', 'Bareng teman', 'Review film', 'Marketing'])
+    expect(byCat.has(c)).toBe(true);
+});
+
+test('every empty slot has an illustration and a hint', () => {
+  for (const t of TEMPLATES)
+    for (const l of t.layers)
+      if (l.type === 'photo') {
+        expect(SCENES).toContain(l.scene);
+        expect(l.hint?.length).toBeGreaterThan(2);
+      }
 });
 
 test.each(TEMPLATES.map(t => [t.name, t] as const))('%s builds a valid project', (_, t) => {

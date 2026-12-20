@@ -43,6 +43,10 @@ input[type='number'] { width: 76px; }
 .projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .projects li { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; }
 .projects a { flex: 1; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
-.templates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.templates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .templates button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; text-align: left; border-radius: 12px; }
-.templates svg { width: 100%; height: 80px; background: #f3f3f5; border-radius: 6px; }
+.templates svg { width: 100%; height: 130px; background: #f3f3f5; border-radius: 6px; }
+.hint { margin: 0; font-size: 14px; color: #636366; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 6px; scrollbar-width: none; }
+.chips button { flex: none; border-radius: 999px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+.chips button.on { background: #ff2d78; color: #fff; border-color: #ff2d78; }

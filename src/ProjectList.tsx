@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
-import { fromTemplate, TEMPLATES, type Template } from './templates';
+import { CATEGORIES, fromTemplate, TEMPLATES, type Template } from './templates';
+import { sceneCanvas, type Scene } from './scenes';
 import { deleteProject, gcBlobs, listProjects, requestPersist, saveProject } from './store';
 
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
@@ -11,7 +12,13 @@ async function openNew(p: Project) {
   location.hash = `#/p/${p.id}`;
 }
 
-// Cheap preview drawn straight from the template data: grey slots, text, slide guides.
+// Preview drawn straight from the template data: shapes, scene illustrations, text, slide guides.
+const thumbCache = new Map<Scene, string>();
+const sceneThumb = (sc: Scene) => {
+  if (!thumbCache.has(sc)) thumbCache.set(sc, sceneCanvas(sc, 240, 240).toDataURL('image/jpeg', 0.7));
+  return thumbCache.get(sc)!;
+};
+
 function TemplateThumb({ t }: { t: Template }) {
   const { w, h } = canvasSize({ ...newProject(), aspect: t.aspect, slides: t.slides });
   const sw = SLIDE_SIZES[t.aspect].w;
@@ -20,11 +27,18 @@ function TemplateThumb({ t }: { t: Template }) {
       <rect width={w} height={h} fill={t.background} />
       {t.layers.map((l, i) => {
         const rot = `rotate(${l.rotation} ${l.x} ${l.y})`;
-        return l.type === 'photo'
-          ? <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} fill="#c7c7cc" transform={rot} />
-          : <text key={i} x={l.x + (l.align === 'center' ? l.width / 2 : l.align === 'right' ? l.width : 0)} y={l.y + l.fontSize}
-              fontSize={l.fontSize} fontFamily={l.fontFamily} fill={l.fill} transform={rot}
-              textAnchor={l.align === 'center' ? 'middle' : l.align === 'right' ? 'end' : 'start'}>{l.text.split('\n')[0]}</text>;
+        if (l.type === 'photo')
+          return <image key={i} href={sceneThumb(l.scene ?? 'sunset')} x={l.x} y={l.y} width={l.width} height={l.height} preserveAspectRatio="xMidYMid slice" transform={rot} />;
+        if (l.type === 'shape')
+          return l.shape === 'ellipse'
+            ? <ellipse key={i} cx={l.x + l.width / 2} cy={l.y + l.height / 2} rx={l.width / 2} ry={l.height / 2} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={rot} />
+            : <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} rx={l.cornerRadius} fill={l.fill} opacity={l.opacity ?? 1} transform={rot} />;
+        return (
+          <text key={i} x={l.x + (l.align === 'center' ? l.width / 2 : l.align === 'right' ? l.width : 0)} y={l.y + l.fontSize}
+            fontSize={l.fontSize} fontFamily={l.fontFamily} fontStyle={l.fontStyle === 'italic' ? 'italic' : undefined}
+            fontWeight={l.fontStyle === 'bold' ? 700 : undefined} fill={l.fill} transform={rot}
+            textAnchor={l.align === 'center' ? 'middle' : l.align === 'right' ? 'end' : 'start'}>{l.text.split('\n')[0]}</text>
+        );
       })}
       {Array.from({ length: t.slides - 1 }, (_, i) => (
         <line key={i} x1={(i + 1) * sw} x2={(i + 1) * sw} y1={0} y2={h} stroke="#ff2d78" strokeWidth={w / 300} strokeDasharray={`${w / 100} ${w / 150}`} />
@@ -35,6 +49,7 @@ function TemplateThumb({ t }: { t: Template }) {
 
 export function ProjectList() {
   const [items, setItems] = useState<Meta[] | null>(null);
+  const [cat, setCat] = useState<string | null>(null);
   const refresh = () => listProjects().then(setItems);
   // No editor is open here, so orphaned photo blobs can be cleaned safely.
   useEffect(() => { refresh(); gcBlobs(); }, []);
@@ -73,8 +88,14 @@ export function ProjectList() {
       )}
       <section>
         <h2>Mulai dari template</h2>
+        <div className="chips">
+          <button className={cat ? '' : 'on'} onClick={() => setCat(null)}>Semua ({TEMPLATES.length})</button>
+          {CATEGORIES.map(c => (
+            <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>
+          ))}
+        </div>
         <ul className="templates">
-          {TEMPLATES.map(t => (
+          {TEMPLATES.filter(t => !cat || t.category === cat).map(t => (
             <li key={t.name}>
               <button onClick={() => openNew(fromTemplate(t))}>
                 <TemplateThumb t={t} />
