@@ -1,0 +1,136 @@
+import type Konva from 'konva';
+import { useEffect, useRef, useState } from 'react';
+import { Canvas } from './Canvas';
+import { LayerPanel } from './LayerPanel';
+import {
+  MAX_SLIDES, moveLayer, removeLayer, setAspect, setSlides, SLIDE_SIZES,
+  type Aspect, type Layer, type Project,
+} from './model';
+import { deleteBlob, downscaleImage, loadProject, putBlob, saveProject } from './store';
+
+export function EditorPage({ projectId }: { projectId: string }) {
+  const [project, setProject] = useState<Project | null | undefined>(undefined);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState('');
+  const stageRef = useRef<Konva.Stage>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { loadProject(projectId).then(p => setProject(p ?? null)); }, [projectId]);
+
+  // Autosave: 500 ms after the last change, and right away when the tab is hidden.
+  const latest = useRef(project);
+  useEffect(() => {
+    latest.current = project;
+    if (!project) return;
+    const t = setTimeout(() => saveProject({ ...project, updatedAt: Date.now() }), 500);
+    return () => clearTimeout(t);
+  }, [project]);
+  useEffect(() => {
+    const flush = () => document.visibilityState === 'hidden' && latest.current && saveProject({ ...latest.current, updatedAt: Date.now() });
+    document.addEventListener('visibilitychange', flush);
+    return () => document.removeEventListener('visibilitychange', flush);
+  }, []);
+
+  if (project === undefined) return <div className="center">Memuat…</div>;
+  if (project === null) return <div className="center">Proyek tidak ditemukan. <a href="#/">Kembali</a></div>;
+
+  const slide = SLIDE_SIZES[project.aspect];
+  const update = (f: (p: Project) => Project) => setProject(p => (p ? f(p) : p));
+  const changeLayer = (id: string, patch: Partial<Layer>) =>
+    update(p => ({ ...p, layers: p.layers.map(l => (l.id === id ? ({ ...l, ...patch } as Layer) : l)) }));
+  const selected = project.layers.find(l => l.id === selectedId);
+
+  // The slide in the middle of the visible scroll area: new items land where the user is looking.
+  const visibleSlide = () => {
+    const stage = stageRef.current;
+    const wrap = stage?.container().parentElement;
+    if (!stage || !wrap) return 0;
+    const i = Math.floor((wrap.scrollLeft + wrap.clientWidth / 2) / (slide.w * stage.scaleX()));
+    return Math.min(project.slides - 1, Math.max(0, i));
+  };
+
+  const addPhotos = async (files: FileList) => {
+    setBusy('Mengimpor foto…');
+    try {
+      const start = visibleSlide();
+      const layers: Layer[] = [];
+      for (const [k, f] of [...files].entries()) {
+        const blob = await downscaleImage(f);
+        const bmp = await createImageBitmap(blob);
+        const { width: bw, height: bh } = bmp;
+        bmp.close();
+        // Panorama (much wider than one slide): cover the whole strip — the seamless case.
+        // Otherwise cover one slide, one photo per slide (photo dump).
+        const pano = bw / bh >= 1.5 * (slide.w / slide.h);
+        const area = pano ? { x: 0, w: slide.w * project.slides } : { x: Math.min(project.slides - 1, start + k) * slide.w, w: slide.w };
+        const cover = Math.max(area.w / bw, slide.h / bh);
+        const width = bw * cover, height = bh * cover;
+        layers.push({
+          id: crypto.randomUUID(), type: 'photo', blobId: await putBlob(blob), rotation: 0,
+          width, height, x: area.x + (area.w - width) / 2, y: (slide.h - height) / 2,
+        });
+      }
+      update(p => ({ ...p, layers: [...p.layers, ...layers] }));
+      setSelectedId(layers.at(-1)?.id ?? null);
+    } catch (e) {
+      alert(`Foto gagal diimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const addText = () => {
+    const i = visibleSlide();
+    const layer: Layer = {
+      id: crypto.randomUUID(), type: 'text', text: 'Teks', fontFamily: 'system-ui', fontSize: 120,
+      fill: '#111111', align: 'center', rotation: 0, width: 800, height: 150,
+      x: i * slide.w + (slide.w - 800) / 2, y: slide.h / 2 - 75,
+    };
+    update(p => ({ ...p, layers: [...p.layers, layer] }));
+    setSelectedId(layer.id);
+  };
+
+  const remove = (l: Layer) => {
+    update(p => removeLayer(p, l.id));
+    if (l.type === 'photo') deleteBlob(l.blobId);
+    setSelectedId(null);
+  };
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <a href="#/" className="back" aria-label="Kembali ke daftar proyek">←</a>
+        <input className="name" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} aria-label="Nama proyek" />
+        <select value={project.aspect} onChange={e => update(p => setAspect(p, e.target.value as Aspect))} aria-label="Rasio">
+          {Object.keys(SLIDE_SIZES).map(a => <option key={a}>{a}</option>)}
+        </select>
+        <span className="stepper">
+          <button onClick={() => update(p => setSlides(p, p.slides - 1))} disabled={project.slides <= 1} aria-label="Kurangi slide">−</button>
+          <span>{project.slides} slide</span>
+          <button onClick={() => update(p => setSlides(p, p.slides + 1))} disabled={project.slides >= MAX_SLIDES} aria-label="Tambah slide">+</button>
+        </span>
+        <input type="color" value={project.background} onChange={e => update(p => ({ ...p, background: e.target.value }))} aria-label="Warna background" />
+      </header>
+
+      <Canvas project={project} selectedId={selectedId} onSelect={setSelectedId} onChange={changeLayer} stageRef={stageRef} />
+
+      <footer className="bottom">
+        {selected && (
+          <LayerPanel
+            layer={selected}
+            onChange={patch => changeLayer(selected.id, patch)}
+            onMove={dir => update(p => moveLayer(p, selected.id, dir))}
+            onRemove={() => remove(selected)}
+          />
+        )}
+        <div className="row tools">
+          <button onClick={() => fileRef.current?.click()}>+ Foto</button>
+          <button onClick={addText}>+ Teks</button>
+          <button className="primary" disabled>Ekspor</button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
+      </footer>
+      {busy && <div className="overlay">{busy}</div>}
+    </div>
+  );
+}

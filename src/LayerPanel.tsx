@@ -1,0 +1,39 @@
+import type { Layer, TextLayer } from './model';
+
+const FONTS = ['system-ui', 'Georgia', 'Times New Roman', 'Arial', 'Helvetica', 'Courier New', 'Impact'];
+
+export function LayerPanel(props: {
+  layer: Layer;
+  onChange: (patch: Partial<Layer>) => void;
+  onMove: (dir: 'up' | 'down') => void;
+  onRemove: () => void;
+}) {
+  const { layer, onChange, onMove, onRemove } = props;
+  const t = (patch: Partial<TextLayer>) => onChange(patch);
+  return (
+    <div className="panel">
+      {layer.type === 'text' && (
+        <>
+          <textarea value={layer.text} rows={2} onChange={e => t({ text: e.target.value })} aria-label="Isi teks" />
+          <div className="row">
+            <select value={layer.fontFamily} onChange={e => t({ fontFamily: e.target.value })} aria-label="Font">
+              {FONTS.map(f => <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>)}
+            </select>
+            <input type="number" min={8} max={1000} value={layer.fontSize} onChange={e => t({ fontSize: Number(e.target.value) || 8 })} aria-label="Ukuran font" />
+            <input type="color" value={layer.fill} onChange={e => t({ fill: e.target.value })} aria-label="Warna teks" />
+            {(['left', 'center', 'right'] as const).map(a => (
+              <button key={a} className={layer.align === a ? 'on' : ''} onClick={() => t({ align: a })}>
+                {a === 'left' ? '⇤' : a === 'center' ? '↔' : '⇥'}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="row">
+        <button onClick={() => onMove('up')}>Naik</button>
+        <button onClick={() => onMove('down')}>Turun</button>
+        <button className="danger" onClick={onRemove}>Hapus</button>
+      </div>
+    </div>
+  );
+}

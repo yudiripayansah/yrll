@@ -1,7 +1,33 @@
 import type Konva from 'konva';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Layer as KLayer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
+import { Image as KImage, Layer as KLayer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import { canvasSize, SLIDE_SIZES, type Layer, type Project } from './model';
+import { getBlob } from './store';
+
+function usePhoto(blobId: string): HTMLImageElement | undefined {
+  const [img, setImg] = useState<HTMLImageElement>();
+  useEffect(() => {
+    let alive = true;
+    let url: string | undefined;
+    getBlob(blobId).then(b => {
+      if (!b || !alive) return;
+      url = URL.createObjectURL(b);
+      const i = new window.Image();
+      i.onload = () => alive && setImg(i);
+      i.src = url;
+    });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [blobId]);
+  return img;
+}
+
+function PhotoNode({ blobId, ...props }: { blobId: string } & Record<string, unknown>) {
+  const img = usePhoto(blobId);
+  return <KImage {...props} image={img} />;
+}
 
 export interface CanvasProps {
   project: Project;
@@ -24,11 +50,11 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
 
   const { w, h } = canvasSize(project);
   const slide = SLIDE_SIZES[project.aspect];
-  // Fit the whole strip if it is readable; otherwise keep one slide ~85% of the
-  // viewport wide and let the wrapper scroll horizontally (phones).
+  // Fit the whole strip if each slide stays readable (>= 320px or 85% of the
+  // viewport); otherwise show one slide ~85% wide and scroll horizontally (phones).
   const fitAll = Math.min(box.w / w, box.h / h);
   const oneSlide = Math.min(box.h / h, (box.w * 0.85) / slide.w);
-  const scale = Math.max(fitAll, oneSlide) || 0.0001;
+  const scale = (fitAll * slide.w >= Math.min(320, box.w * 0.85) ? fitAll : oneSlide) || 0.0001;
 
   const selected = project.layers.find(l => l.id === selectedId);
   useEffect(() => {
@@ -71,7 +97,9 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
           {project.layers.map(l =>
             l.type === 'text' ? (
               <Text key={l.id} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize} fill={l.fill} align={l.align} />
-            ) : null,
+            ) : (
+              <PhotoNode key={l.id} {...common(l)} height={l.height} blobId={l.blobId} />
+            ),
           )}
         </KLayer>
         <KLayer name="guides" listening={false}>
