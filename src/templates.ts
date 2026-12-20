@@ -93,3 +93,15 @@ export function fromTemplate(tpl: Template): Project {
     layers: tpl.layers.map(l => ({ ...l, id: uid() })),
   };
 }
+
+export const photoCount = (t: Template) => t.layers.filter(l => l.type === 'photo').length;
+
+// Words a person might type: name, category, photo hints and the template's own text.
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const haystack = new Map(TEMPLATES.map(t => [t, fold([t.name, t.category, ...t.layers.map(l =>
+  l.type === 'photo' ? l.hint ?? '' : l.type === 'text' ? l.text : '')].join(' '))]));
+
+export function searchTemplates(q: string, cat: string | null = null): Template[] {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return TEMPLATES.filter(t => (!cat || t.category === cat) && words.every(w => haystack.get(t)!.includes(w)));
+}

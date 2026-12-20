@@ -40,22 +40,25 @@ export function SlideStrip({ stageRef, slides, ratio, current, onPick, onAdd, on
   );
 }
 
-// Small image of the content layer, refreshed at most every 700 ms after Konva redraws
-// (photo loads, edits, video frames). The capture itself also draws, so it is guarded.
+// Small image of the content layer: captured right away, then at most every 700 ms after
+// Konva redraws (photo loads, edits, video frames). The capture itself also draws, so it is guarded.
 function useCanvasThumb(stageRef: RefObject<Konva.Stage | null>) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let layer: Konva.Layer | undefined;
-    let timer = 0, capturing = false, stopped = false;
+    let timer = 0, last = -Infinity, capturing = false, stopped = false;
     const capture = () => {
       timer = 0;
       const stage = stageRef.current;
       if (!stage || !layer || stopped) return;
       capturing = true;
+      last = performance.now();
       try { setUrl(layer.toDataURL({ pixelRatio: Math.min(1, 72 / stage.height()), mimeType: 'image/jpeg', quality: 0.7 })); }
       finally { capturing = false; }
     };
-    const onDraw = () => { if (!capturing && !timer) timer = window.setTimeout(capture, 700); };
+    const onDraw = () => {
+      if (!capturing && !timer) timer = window.setTimeout(capture, Math.max(16, 700 - (performance.now() - last)));
+    };
     // The stage mounts in the same commit; wait a frame for its first layer.
     const raf = requestAnimationFrame(() => {
       layer = stageRef.current?.getLayers()[0];

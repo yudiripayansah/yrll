@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { canvasSize, coverCrop, MAX_SLIDES } from './model';
 import { SCENES } from './scenes';
-import { fromTemplate, TEMPLATES } from './templates';
+import { fromTemplate, photoCount, searchTemplates, TEMPLATES } from './templates';
 
 test('116 templates: 20 basics + 96 across 16 categories of 6, unique names', () => {
   expect(TEMPLATES).toHaveLength(116);
@@ -53,4 +53,21 @@ test('coverCrop fills a frame without distortion, centered', () => {
   expect(coverCrop(4000, 2000, 500, 500)).toEqual({ x: 1000, y: 0, width: 2000, height: 2000 });
   // tall photo into a wide frame: crop the middle band
   expect(coverCrop(1000, 3000, 1000, 500)).toEqual({ x: 0, y: 1250, width: 1000, height: 500 });
+});
+
+test('template search: name, category and content words, any case, every word must match', () => {
+  const names = (q: string, cat: string | null = null) => searchTemplates(q, cat).map(t => t.name);
+  expect(names('')).toHaveLength(TEMPLATES.length);
+  expect(names('', 'Wisuda').every(n => TEMPLATES.find(t => t.name === n)!.category === 'Wisuda')).toBe(true);
+  expect(searchTemplates('SEPATU').length).toBeGreaterThanOrEqual(6); // the whole Jualan sepatu category at least
+  expect(searchTemplates('sepatu').every(t => JSON.stringify(t).toLowerCase().includes('sepatu'))).toBe(true);
+  expect(names('zzz-tidak-ada')).toEqual([]);
+  const two = searchTemplates('jualan sepatu');
+  expect(two.length).toBeGreaterThan(0);
+  expect(two.length).toBeLessThanOrEqual(searchTemplates('jualan').length);
+});
+
+test('photoCount counts the photo frames a template asks for', () => {
+  for (const t of TEMPLATES) expect(photoCount(t)).toBe(t.layers.filter(l => l.type === 'photo').length);
+  expect(TEMPLATES.some(t => photoCount(t) > 0)).toBe(true);
 });

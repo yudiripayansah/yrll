@@ -109,7 +109,7 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
         const fs = Math.max(26, Math.min(w, h) * 0.045);
         ctx.setAttr('font', `600 ${fs}px Poppins, system-ui, sans-serif`);
         const tw = Math.min(ctx.measureText(label).width, w * 0.86);
-        const pw = tw + fs * 1.4, ph = fs * 1.9, px = (w - pw) / 2, py = h - ph - Math.min(w, h) * 0.06;
+        const pw = tw + fs * 1.4, ph = fs * 1.9, px = (w - pw) / 2, py = (h - ph) / 2; // centred: template titles usually sit at the top or bottom of a photo
         ctx.beginPath();
         ctx.roundRect(px, py, pw, ph, ph / 2);
         ctx.setAttr('fillStyle', 'rgba(255,255,255,0.88)');

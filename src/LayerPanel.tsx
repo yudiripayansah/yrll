@@ -54,7 +54,7 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
       </header>
 
       {layer.type === 'text' && (
-        <textarea className="text-edit" value={layer.text} rows={2} onChange={e => t({ text: e.target.value })} aria-label="Isi teks" />
+        <textarea className="text-edit" value={layer.text} rows={Math.min(5, Math.max(2, layer.text.split('\n').length))} onChange={e => t({ text: e.target.value })} aria-label="Isi teks" />
       )}
       {empty && (
         <div className="slot-call">

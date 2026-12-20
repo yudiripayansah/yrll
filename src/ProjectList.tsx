@@ -1,11 +1,11 @@
 import {
   Archive, Baby, Bot, Cake, Clapperboard, Dumbbell, Footprints, GraduationCap, Heart, ImagePlus, LayoutGrid, Megaphone, PawPrint, Plane,
-  Plus, Send, Shirt, Store, Trash2, TrendingUp, Upload, Users, Utensils, type LucideIcon,
+  Plus, Search, Send, Shirt, Store, Trash2, TrendingUp, Upload, Users, Utensils, type LucideIcon,
 } from 'lucide-react';
 import { svgPath } from './shapes';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
-import { CATEGORIES, fromTemplate, TEMPLATES, type Template } from './templates';
+import { CATEGORIES, fromTemplate, photoCount, searchTemplates, TEMPLATES, type Template } from './templates';
 import { sceneCanvas, type Scene } from './scenes';
 import { downloadAll } from './share';
 import { deleteProject, exportBackup, gcBlobs, importBackup, listProjects, loadProject, requestPersist, saveProject } from './store';
@@ -64,10 +64,12 @@ const when = (t: number) => new Date(t).toLocaleDateString('id-ID', { day: 'nume
 export function ProjectList() {
   const [items, setItems] = useState<Meta[] | null>(null);
   const [cat, setCat] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const refresh = () => listProjects().then(setItems);
   // No editor is open here, so orphaned photo blobs can be cleaned safely.
   useEffect(() => { refresh(); gcBlobs(); }, []);
-  const shown = TEMPLATES.filter(t => !cat || t.category === cat);
+  const shown = searchTemplates(q, cat);
 
   return (
     <div className="home">
@@ -95,7 +97,11 @@ export function ProjectList() {
           </ol>
         )}
         <div className="start-actions">
-          <a className="button primary big" href="#templates"><LayoutGrid size={20} />Pilih template</a>
+          <a className="button primary big" href="#templates" onClick={e => {
+            e.preventDefault();
+            document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' });
+            searchRef.current?.focus({ preventScroll: true });
+          }}><LayoutGrid size={20} />Pilih template</a>
           <button className="big" onClick={() => openNew(newProject())}><Plus size={20} />Mulai dari kosong</button>
         </div>
       </section>
@@ -131,6 +137,10 @@ export function ProjectList() {
 
       <section id="templates">
         <h2>Template</h2>
+        <label className="search">
+          <Search size={18} aria-hidden="true" />
+          <input ref={searchRef} type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari template… mis. sepatu, ultah, liburan" aria-label="Cari template" />
+        </label>
         <div className="chips" role="group" aria-label="Kategori template">
           <button className={cat ? '' : 'on'} aria-pressed={!cat} onClick={() => setCat(null)}>Semua <small>{TEMPLATES.length}</small></button>
           {CATEGORIES.map(c => {
@@ -138,13 +148,16 @@ export function ProjectList() {
             return <button key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCat(c)}><Icon size={16} />{c}</button>;
           })}
         </div>
+        {!shown.length && (
+          <p className="empty">Belum ada template untuk “{q}”{cat && ` di ${cat}`}. Coba kata lain{cat && <>, atau <button className="link" onClick={() => setCat(null)}>cari di semua kategori</button></>}.</p>
+        )}
         <ul className="templates">
           {shown.map(t => (
             <li key={t.name}>
               <button onClick={() => openNew(fromTemplate(t))}>
                 <TemplateThumb t={t} />
                 <strong>{t.name}</strong>
-                <span className="muted">{t.slides} slide · {t.aspect}</span>
+                <span className="muted">{t.slides} slide · {photoCount(t) ? `${photoCount(t)} foto` : 'tanpa foto'} · {t.aspect}</span>
               </button>
             </li>
           ))}
