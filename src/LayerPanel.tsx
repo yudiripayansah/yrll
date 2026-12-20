@@ -36,9 +36,10 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
   const t = (patch: Partial<TextLayer>) => onChange(patch);
   const sh = (patch: Partial<ShapeLayer>) => onChange(patch);
   const empty = layer.type === 'photo' && !layer.blobId;
+  const bg = layer.type === 'photo' && !!layer.background;
   const [Icon, title, tone] = layer.type === 'text' ? [Type, 'Teks', 'text'] as const
     : layer.type === 'shape' ? [Shapes, 'Bentuk', 'shape'] as const
-    : [ImageIcon, empty ? 'Kotak foto kosong' : layer.video ? 'Video' : 'Foto', 'photo'] as const;
+    : [ImageIcon, empty ? 'Kotak foto kosong' : `${bg ? 'Latar ' : ''}${layer.video ? 'video' : 'foto'}`.replace(/^./, c => c.toUpperCase()), 'photo'] as const;
 
   const order = <Tool key="order" icon={Layers} label="Urutan" on={pane === 'order'} onClick={() => toggle('order')} />;
   const del = <Tool key="del" icon={Trash2} label="Hapus" danger onClick={onRemove} />;
@@ -77,7 +78,7 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
             onClick={() => t({ align: layer.align === 'left' ? 'center' : layer.align === 'center' ? 'right' : 'left' })} />
         </>}
         {layer.type === 'shape' && <Tool icon={Palette} label="Warna" on={pane === 'color'} onClick={() => toggle('color')} />}
-        {order}
+        {!bg && order}
         {del}
       </div>
 

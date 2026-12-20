@@ -200,3 +200,16 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* slide reorder + photo/video background */
+.cut { touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cut.lifted { opacity: 0.45; transform: scale(0.94); }
+.strip li { position: relative; }
+.strip li.drop::before, .strip li.drop.after::after {
+  content: ''; position: absolute; top: 2px; bottom: 2px; width: 4px; border-radius: 2px; background: var(--butter);
+}
+.strip li.drop::before { left: -6px; }
+.strip li.drop.after::before { content: none; }
+.strip li.drop.after::after { right: -6px; }
+.bg-pick { display: grid; gap: 8px; margin-bottom: 6px; }
+.bg-pick button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; min-height: 44px; }

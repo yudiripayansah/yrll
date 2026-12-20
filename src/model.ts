@@ -17,6 +17,7 @@ interface Base { id: string; x: number; y: number; width: number; height: number
 // video: the blob is a video (plays in the editor, exports as MP4); muted: leave its sound out of the export.
 export interface PhotoLayer extends Base {
   type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean; filter?: Filter; media?: Size;
+  background?: boolean; // fills the whole strip or one slide behind everything; follows slide count and size
 }
 export interface Crop { x: number; y: number; width: number; height: number }
 
@@ -69,11 +70,26 @@ export function canvasSize(p: Project): { w: number; h: number } {
 
 // Layers are never touched here: reducing slides only hides what lies beyond.
 export function setSlides(p: Project, n: number): Project {
-  return { ...p, slides: Math.min(MAX_SLIDES, Math.max(1, Math.floor(n))) };
+  return fitBackgrounds(p, { ...p, slides: Math.min(MAX_SLIDES, Math.max(1, Math.floor(n))) });
 }
 
 export function setAspect(p: Project, aspect: Aspect): Project {
-  return { ...p, aspect };
+  return fitBackgrounds(p, { ...p, aspect });
+}
+
+// Background photos keep filling what they filled before: the whole strip, or their own slide.
+function fitBackgrounds(before: Project, after: Project): Project {
+  const o = SLIDE_SIZES[before.aspect], n = SLIDE_SIZES[after.aspect];
+  const near = (a: number, b: number) => Math.abs(a - b) < 1;
+  const layers = after.layers.map(l => {
+    if (l.type !== 'photo' || !l.background || !near(l.y, 0) || !near(l.height, o.h)) return l;
+    const frame = near(l.x, 0) && near(l.width, o.w * before.slides) ? { x: 0, w: n.w * after.slides }
+      : near(l.width, o.w) && near(l.x / o.w, Math.round(l.x / o.w)) ? { x: Math.round(l.x / o.w) * n.w, w: n.w } : null;
+    if (!frame) return l;
+    const crop = l.media && l.crop ? panZoomCrop(l.media, { w: frame.w, h: n.h }, cropParams(l.media, l.crop)) : l.crop;
+    return { ...l, x: frame.x, width: frame.w, height: n.h, crop };
+  });
+  return { ...after, layers };
 }
 
 // Axis-aligned bounds of a layer; Konva rotates clockwise around the top-left corner.
@@ -98,14 +114,46 @@ export function duplicateSlide(p: Project, i: number): Project {
   const sw = SLIDE_SIZES[p.aspect].w;
   const moved = p.layers.map(l => (place(l, i, sw) === 'after' ? { ...l, x: l.x + sw } : l));
   const copies = p.layers.filter(l => place(l, i, sw) === 'in').map(l => ({ ...l, id: uid(), x: l.x + sw }));
-  return { ...p, slides: p.slides + 1, layers: [...moved, ...copies] };
+  return fitBackgrounds(p, { ...p, slides: p.slides + 1, layers: [...moved, ...copies] });
 }
 
 export function deleteSlide(p: Project, i: number): Project {
   if (p.slides <= 1) return p;
   const sw = SLIDE_SIZES[p.aspect].w;
   const layers = p.layers.filter(l => place(l, i, sw) !== 'in').map(l => (place(l, i, sw) === 'after' ? { ...l, x: l.x - sw } : l));
-  return { ...p, slides: p.slides - 1, layers };
+  return fitBackgrounds(p, { ...p, slides: p.slides - 1, layers });
+}
+
+// Reorder slides: slide `from` lands at index `to`; layers fully inside a slide travel with it,
+// layers across a seam (panoramas) stay where they are.
+// A photo/video as the canvas background: under every other layer, covering one slide
+// or the whole strip. Replaces an earlier background of the same frame.
+export function setBackgroundMedia(
+  p: Project, scope: number | 'all', m: { blobId: string; w: number; h: number; video?: boolean },
+): Project {
+  const s = SLIDE_SIZES[p.aspect];
+  const x = scope === 'all' ? 0 : scope * s.w, width = scope === 'all' ? s.w * p.slides : s.w;
+  const layer: Layer = {
+    id: uid(), type: 'photo', background: true, blobId: m.blobId, ...(m.video && { video: true }),
+    media: { w: m.w, h: m.h }, crop: coverCrop(m.w, m.h, width, s.h),
+    x, y: 0, width, height: s.h, rotation: 0,
+  };
+  const rest = p.layers.filter(l => !(l.type === 'photo' && l.background && Math.abs(l.x - x) < 1 && Math.abs(l.width - width) < 1));
+  return { ...p, layers: [layer, ...rest] };
+}
+
+export function moveSlide(p: Project, from: number, to: number): Project {
+  if (from === to || from < 0 || to < 0 || from >= p.slides || to >= p.slides) return p;
+  const sw = SLIDE_SIZES[p.aspect].w;
+  const order = Array.from({ length: p.slides }, (_, k) => k);
+  order.splice(to, 0, ...order.splice(from, 1));
+  const layers = p.layers.map(l => {
+    const k = Math.floor((bounds(l).x + 0.5) / sw);
+    if (k < 0 || k >= p.slides || place(l, k, sw) !== 'in') return l;
+    const dest = order.indexOf(k);
+    return dest === k ? l : { ...l, x: l.x + (dest - k) * sw };
+  });
+  return { ...p, layers };
 }
 
 export function moveLayer(p: Project, id: string, dir: 'up' | 'down'): Project {

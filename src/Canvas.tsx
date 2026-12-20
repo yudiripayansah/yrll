@@ -183,8 +183,9 @@ export function Canvas({ project, selectedId, onSelect, onActivate, onViewSlide,
 
   const common = (l: Layer) => ({
     id: l.id, x: l.x, y: l.y, width: l.width, rotation: l.rotation,
-    draggable: !coarse || l.id === selectedId,
-    preventDefault: !coarse || l.id === selectedId,
+    // Backgrounds stay put; on touch they must not swallow the scroll either.
+    draggable: !isBg(l) && (!coarse || l.id === selectedId),
+    preventDefault: !isBg(l) && (!coarse || l.id === selectedId),
     onMouseDown: () => onSelect(l.id),
     onTap: () => { onSelect(l.id); onActivate?.(l.id); },
     onClick: () => onActivate?.(l.id),
@@ -248,7 +249,8 @@ export function Canvas({ project, selectedId, onSelect, onActivate, onViewSlide,
             rotationSnaps={[0, 90, 180, 270]}
             anchorSize={14}
             keepRatio={selected?.type === 'photo' && !!selected.blobId}
-            enabledAnchors={selected?.type === 'text'
+            rotateEnabled={!(selected && isBg(selected))}
+            enabledAnchors={selected && isBg(selected) ? [] : selected?.type === 'text'
               ? ['middle-left', 'middle-right']
               : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}
             boundBoxFunc={(oldBox, newBox) => (newBox.width < 20 || newBox.height < 20 ? oldBox : newBox)}
@@ -258,3 +260,5 @@ export function Canvas({ project, selectedId, onSelect, onActivate, onViewSlide,
     </div>
   );
 }
+
+const isBg = (l: Layer) => l.type === 'photo' && !!l.background;

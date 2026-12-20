@@ -1,13 +1,13 @@
 import type Konva from 'konva';
 import {
-  ArrowLeft, CopyPlus, Download, GalleryHorizontal, Image as ImageIcon, ImagePlus, PenLine, Plus, Redo2, Send, Shapes, Share2, Sticker, Trash2, Type, Undo2, X,
+  ArrowLeft, ChevronLeft, ChevronRight, CopyPlus, Download, GalleryHorizontal, Image as ImageIcon, ImagePlus, PenLine, Plus, Redo2, Send, Shapes, Share2, Sticker, Trash2, Type, Undo2, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { Colors, LayerPanel, Tool } from './LayerPanel';
 import { SlideStrip } from './SlideStrip';
 import {
-  bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
+  bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, moveLayer, moveSlide, uid, removeLayer, setAspect, setBackgroundMedia, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
@@ -95,6 +95,8 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
+  const bgRef = useRef<HTMLInputElement>(null);
+  const bgScope = useRef<number | 'all'>('all');
 
   // Autosave: 500 ms after the last change, when the tab is hidden, and when the
   // editor closes (leaving within 500 ms must not lose the last edit).
@@ -243,6 +245,27 @@ export function EditorPage({ projectId }: { projectId: string }) {
     }
   };
 
+  // Photo/video background for the current slide or the whole strip.
+  const pickBackground = (scope: number | 'all') => { bgScope.current = scope; bgRef.current?.click(); };
+  const setBackground = async (file: File) => {
+    setBusy('Mengimpor…');
+    try {
+      const { blob, w, h, video } = await importMedia(file);
+      const blobId = await putBlob(blob);
+      update(p => setBackgroundMedia(p, bgScope.current, { blobId, w, h, video }));
+      setSheet(null);
+    } catch (e) {
+      alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+    } finally {
+      setBusy('');
+    }
+  };
+  const shiftSlide = (from: number, to: number) => {
+    if (to < 0 || to >= project.slides || from === to) return;
+    update(p => moveSlide(p, from, to));
+    goTo(to);
+  };
+
   const doExport = async () => {
     setSelectedId(null);
     setBusy('Mengekspor…');
@@ -295,7 +318,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
         <p className="hint" aria-live="polite">{hint ?? '\u00a0'}</p>
       </main>
 
-      <SlideStrip stageRef={stageRef} slides={project.slides} ratio={slide.w / slide.h} current={cur} onPick={goTo} onAdd={addSlide} />
+      <SlideStrip stageRef={stageRef} slides={project.slides} ratio={slide.w / slide.h} current={cur} onPick={goTo} onAdd={addSlide} onMove={shiftSlide} />
 
       <footer className="bottom">
         {selected ? (
@@ -330,6 +353,8 @@ export function EditorPage({ projectId }: { projectId: string }) {
             <div className="tools-row">
               <Tool icon={Plus} label="Tambah" tone="slide" onClick={addSlide} disabled={project.slides >= MAX_SLIDES} />
               <Tool icon={CopyPlus} label="Duplikat" onClick={() => { update(p => duplicateSlide(p, cur)); goTo(cur + 1); }} disabled={project.slides >= MAX_SLIDES} />
+              <Tool icon={ChevronLeft} label="Ke kiri" onClick={() => shiftSlide(cur, cur - 1)} disabled={cur === 0} />
+              <Tool icon={ChevronRight} label="Ke kanan" onClick={() => shiftSlide(cur, cur + 1)} disabled={cur >= project.slides - 1} />
               <Tool icon={Trash2} label="Hapus" danger disabled={project.slides <= 1} onClick={() => {
                 if (confirm(`Hapus slide ${cur + 1} beserta isinya?`)) { update(p => deleteSlide(p, cur)); setFocus(Math.max(0, cur - 1)); }
               }} />
@@ -346,7 +371,11 @@ export function EditorPage({ projectId }: { projectId: string }) {
                 </div>
               </div>
               <div className="field">
-                <span>Warna latar</span>
+                <span>Latar</span>
+                <div className="bg-pick">
+                  <button className="ghost" onClick={() => pickBackground(cur)}><ImagePlus size={18} />Foto / video untuk slide {cur + 1}</button>
+                  <button className="ghost" onClick={() => pickBackground('all')}><GalleryHorizontal size={18} />Foto / video menyambung semua slide</button>
+                </div>
                 <Colors value={project.background} onChange={background => update(p => ({ ...p, background }))} />
               </div>
             </div>
@@ -361,6 +390,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
           </nav>
         )}
         <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
+        <input ref={bgRef} type="file" accept="image/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) setBackground(f); e.target.value = ''; }} />
         <input ref={replaceRef} type="file" accept="image/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) replacePhoto(f); e.target.value = ''; }} />
       </footer>
       {exported && <ExportDialog files={exported} onClose={() => setExported(null)} />}

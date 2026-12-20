@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { panZoomCrop, cropParams, coverCrop, snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
+import { moveSlide, setBackgroundMedia, panZoomCrop, cropParams, coverCrop, snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -158,5 +158,63 @@ describe('panZoomCrop', () => {
   });
   test('an axis with no room to move reads as centred', () => {
     expect(cropParams(media, coverCrop(2000, 1000, 500, 500)).fy).toBe(0.5);
+  });
+});
+
+describe('moveSlide', () => {
+  const W = 1080;
+  const at = (x: number, id: string): Layer => ({ id, type: 'shape', shape: 'rect', fill: '#000', x, y: 0, width: 100, height: 100, rotation: 0 });
+  const p: Project = { ...newProject('m'), slides: 4, layers: [at(10, 'a'), at(W + 10, 'b'), at(2 * W + 10, 'c'), at(3 * W + 10, 'd'), { ...at(W - 50, 'seam') }] };
+  const xs = (q: Project) => Object.fromEntries(q.layers.map(l => [l.id, l.x]));
+  test('moving slide 0 to 2 shifts the slides between it left', () => {
+    expect(xs(moveSlide(p, 0, 2))).toEqual({ a: 2 * W + 10, b: 10, c: W + 10, d: 3 * W + 10, seam: W - 50 });
+  });
+  test('moving slide 3 to 1 shifts the slides between it right', () => {
+    expect(xs(moveSlide(p, 3, 1))).toEqual({ a: 10, b: 2 * W + 10, c: 3 * W + 10, d: W + 10, seam: W - 50 });
+  });
+  test('a layer across a seam stays put; same index or out of range is a no-op', () => {
+    expect(moveSlide(p, 1, 1)).toBe(p);
+    expect(moveSlide(p, 0, 9)).toBe(p);
+  });
+});
+
+describe('background photos follow the canvas', () => {
+  const media = { w: 4000, h: 1000 };
+  const bg = (x: number, width: number, height: number): Extract<Layer, { type: 'photo' }> => ({
+    id: 'bg' + x, type: 'photo', blobId: 'b', background: true, media, x, y: 0, width, height, rotation: 0,
+    crop: coverCrop(media.w, media.h, width, height),
+  });
+  test('a background across the whole strip grows with added slides', () => {
+    const p: Project = { ...newProject('b'), slides: 3, layers: [bg(0, 3 * 1080, 1350)] };
+    const l = setSlides(p, 4).layers[0] as Extract<Layer, { type: 'photo' }>;
+    expect(l.width).toBe(4 * 1080);
+    expect(l.crop!.width / l.crop!.height).toBeCloseTo((4 * 1080) / 1350);
+  });
+  test('a one-slide background follows a new slide size', () => {
+    const p: Project = { ...newProject('b'), slides: 3, layers: [bg(1080, 1080, 1350)] };
+    const l = setAspect(p, '1:1').layers[0];
+    expect([l.x, l.width, l.height]).toEqual([1080, 1080, 1080]);
+  });
+  test('ordinary photos are not touched', () => {
+    const p: Project = { ...newProject('b'), slides: 3, layers: [{ ...bg(0, 3 * 1080, 1350), background: undefined }] };
+    expect(setSlides(p, 4).layers[0].width).toBe(3 * 1080);
+  });
+});
+
+describe('setBackgroundMedia', () => {
+  const m = { blobId: 'b1', w: 2000, h: 1000 };
+  test('one slide: covers that slide, sits under everything', () => {
+    const p: Project = { ...newProject('b'), slides: 3, layers: [{ id: 't', type: 'shape', shape: 'rect', fill: '#000', x: 0, y: 0, width: 10, height: 10, rotation: 0 }] };
+    const r = setBackgroundMedia(p, 1, m);
+    const bg = r.layers[0] as Extract<Layer, { type: 'photo' }>;
+    expect([bg.background, bg.x, bg.y, bg.width, bg.height]).toEqual([true, 1080, 0, 1080, 1350]);
+    expect(bg.crop!.width / bg.crop!.height).toBeCloseTo(1080 / 1350);
+    expect(r.layers[1].id).toBe('t');
+  });
+  test('whole strip, and replacing a background of the same frame', () => {
+    const p = setBackgroundMedia({ ...newProject('b'), slides: 3 }, 'all', m);
+    const r = setBackgroundMedia(p, 'all', { ...m, blobId: 'b2', video: true });
+    const bgs = r.layers.filter(l => l.type === 'photo' && l.background) as Extract<Layer, { type: 'photo' }>[];
+    expect(bgs.map(b => [b.blobId, b.x, b.width, b.video])).toEqual([['b2', 0, 3 * 1080, true]]);
   });
 });
