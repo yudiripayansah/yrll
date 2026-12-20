@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { SLIDE_SIZES, type Layer, type Project } from './model';
+import { bounds, SLIDE_SIZES, type Project } from './model';
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -11,14 +11,6 @@ export function sliceRects(p: Project): Rect[] {
 export function fileName(name: string, i: number, ext = 'jpg'): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'yrll';
   return `${slug}-${String(i + 1).padStart(2, '0')}.${ext}`;
-}
-
-// Axis-aligned bounds of a layer; Konva rotates clockwise around the top-left corner.
-export function bounds(l: Layer): Rect {
-  const a = (l.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-  const pts = [[0, 0], [l.width, 0], [0, l.height], [l.width, l.height]].map(([dx, dy]) => [l.x + dx * c - dy * s, l.y + dx * s + dy * c]);
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
 }
 
 export const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;

@@ -5,8 +5,8 @@ import {
   ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, canEncodeAudio, canEncodeVideo,
   CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_MEDIUM,
 } from 'mediabunny';
-import type { PhotoLayer, Project } from './model';
-import { bounds, fileName, overlaps, sliceRects } from './slice';
+import { bounds, type PhotoLayer, type Project } from './model';
+import { fileName, overlaps, sliceRects } from './slice';
 import { getBlob } from './store';
 
 export const MAX_VIDEO_SECONDS = 60; // Instagram carousel limit per video

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, type Layer, type Project } from './model';
+import { canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -16,10 +16,10 @@ describe('model', () => {
     expect(canvasSize(p)).toEqual({ w: 3240, h: 1350 });
   });
 
-  test('setSlides clamps to 1..20', () => {
+  test('setSlides clamps to 1..35 (TikTok photo mode)', () => {
     const p = newProject();
     expect(setSlides(p, 0).slides).toBe(1);
-    expect(setSlides(p, 99).slides).toBe(20);
+    expect(setSlides(p, 99).slides).toBe(35);
     expect(setSlides(p, 2.7).slides).toBe(2);
   });
 
@@ -73,4 +73,46 @@ test('fitPixels caps area at 8 MP without upscaling', () => {
   expect(Math.abs(r.w / r.h - 4032 / 3024)).toBeLessThan(0.01);
   const pano = fitPixels(16000, 2000); // wide panoramas keep their width as far as the cap allows
   expect(pano.w).toBe(8000);
+});
+
+const at = (id: string, x: number, width = 200): Layer => ({ id, type: 'shape', shape: 'rect', fill: '#000', x, y: 100, width, height: 200, rotation: 0 });
+
+describe('duplicateSlide', () => {
+  test('copies layers inside the slide into a new slide right after it, with new ids', () => {
+    const p = { ...newProject(), layers: [at('a', 1200), at('b', 100)] };
+    const q = duplicateSlide(p, 1);
+    expect(q.slides).toBe(4);
+    const copies = q.layers.filter(l => l.id !== 'a' && l.id !== 'b');
+    expect(copies).toHaveLength(1);
+    expect(copies[0].x).toBe(1200 + 1080);
+  });
+  test('layers after the slide move one slide right; earlier ones stay', () => {
+    const p = { ...newProject(), layers: [at('a', 100), at('c', 2200)] };
+    const q = duplicateSlide(p, 0);
+    expect(q.layers.find(l => l.id === 'a')!.x).toBe(100);
+    expect(q.layers.find(l => l.id === 'c')!.x).toBe(2200 + 1080);
+  });
+  test('a panorama crossing the seam is not copied and does not move', () => {
+    const p = { ...newProject(), layers: [at('pano', 0, 3240)] };
+    const q = duplicateSlide(p, 1);
+    expect(q.layers).toEqual(p.layers);
+    expect(q.slides).toBe(4);
+  });
+  test('does nothing at the slide limit', () => {
+    const p = setSlides(newProject(), 35);
+    expect(duplicateSlide(p, 3)).toBe(p);
+  });
+});
+
+describe('deleteSlide', () => {
+  test('removes layers inside the slide and pulls later layers one slide left', () => {
+    const p = { ...newProject(), layers: [at('a', 100), at('b', 1200), at('c', 2200)] };
+    const q = deleteSlide(p, 1);
+    expect(q.slides).toBe(2);
+    expect(q.layers.map(l => [l.id, l.x])).toEqual([['a', 100], ['c', 2200 - 1080]]);
+  });
+  test('keeps the last slide', () => {
+    const p = setSlides(newProject(), 1);
+    expect(deleteSlide(p, 0)).toBe(p);
+  });
 });

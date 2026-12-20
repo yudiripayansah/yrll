@@ -8,7 +8,8 @@ export const SLIDE_SIZES: Record<Aspect, { w: number; h: number }> = {
   '3:4': { w: 1080, h: 1440 },
   '9:16': { w: 1080, h: 1920 },
 };
-export const MAX_SLIDES = 20;
+export const MAX_SLIDES = 35; // TikTok photo mode; Instagram stops at 20 (export warns)
+export const IG_MAX_SLIDES = 20;
 
 interface Base { id: string; x: number; y: number; width: number; height: number; rotation: number }
 // blobId '' = empty slot from a template, drawn as `scene` with `hint` ("what goes here").
@@ -55,6 +56,38 @@ export function setSlides(p: Project, n: number): Project {
 
 export function setAspect(p: Project, aspect: Aspect): Project {
   return { ...p, aspect };
+}
+
+// Axis-aligned bounds of a layer; Konva rotates clockwise around the top-left corner.
+export function bounds(l: Layer): { x: number; y: number; width: number; height: number } {
+  const a = (l.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const pts = [[0, 0], [l.width, 0], [0, l.height], [l.width, l.height]].map(([dx, dy]) => [l.x + dx * c - dy * s, l.y + dx * s + dy * c]);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+}
+
+// Where a layer sits relative to slide i: fully inside it, fully after it, or neither
+// (before it, or crossing a seam — panoramas stay put).
+function place(l: Layer, i: number, sw: number): 'in' | 'after' | 'other' {
+  const b = bounds(l);
+  if (b.x >= i * sw - 0.5 && b.x + b.width <= (i + 1) * sw + 0.5) return 'in';
+  return b.x >= (i + 1) * sw - 0.5 ? 'after' : 'other';
+}
+
+// Copy slide i into a new slide right after it (extend a template's pattern to 20+ slides).
+export function duplicateSlide(p: Project, i: number): Project {
+  if (p.slides >= MAX_SLIDES) return p;
+  const sw = SLIDE_SIZES[p.aspect].w;
+  const moved = p.layers.map(l => (place(l, i, sw) === 'after' ? { ...l, x: l.x + sw } : l));
+  const copies = p.layers.filter(l => place(l, i, sw) === 'in').map(l => ({ ...l, id: uid(), x: l.x + sw }));
+  return { ...p, slides: p.slides + 1, layers: [...moved, ...copies] };
+}
+
+export function deleteSlide(p: Project, i: number): Project {
+  if (p.slides <= 1) return p;
+  const sw = SLIDE_SIZES[p.aspect].w;
+  const layers = p.layers.filter(l => place(l, i, sw) !== 'in').map(l => (place(l, i, sw) === 'after' ? { ...l, x: l.x - sw } : l));
+  return { ...p, slides: p.slides - 1, layers };
 }
 
 export function moveLayer(p: Project, id: string, dir: 'up' | 'down'): Project {

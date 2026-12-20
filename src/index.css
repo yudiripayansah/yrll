@@ -26,7 +26,8 @@ input[type='number'] { width: 76px; }
 .bottom { background: #fff; border-top: 1px solid #e5e5ea; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
 .panel { display: flex; flex-direction: column; gap: 8px; }
 .panel textarea { width: 100%; resize: vertical; }
-.tools { justify-content: center; }
+.tools { justify-content: center; flex-wrap: wrap; }
+.tools button { min-width: 96px; }
 .tools button { flex: 1; max-width: 160px; }
 
 .overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); color: #fff; display: grid; place-items: center; font-weight: 600; z-index: 10; }

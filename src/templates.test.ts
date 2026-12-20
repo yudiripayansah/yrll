@@ -3,14 +3,18 @@ import { canvasSize, coverCrop, MAX_SLIDES } from './model';
 import { SCENES } from './scenes';
 import { fromTemplate, TEMPLATES } from './templates';
 
-test('100 templates: 20 basics + 80 across 16 categories of 5, unique names', () => {
-  expect(TEMPLATES).toHaveLength(100);
-  expect(new Set(TEMPLATES.map(t => t.name)).size).toBe(100);
+test('116 templates: 20 basics + 96 across 16 categories of 6, unique names', () => {
+  expect(TEMPLATES).toHaveLength(116);
+  expect(new Set(TEMPLATES.map(t => t.name)).size).toBe(116);
   const byCat = new Map<string, typeof TEMPLATES>();
   for (const t of TEMPLATES) byCat.set(t.category, [...(byCat.get(t.category) ?? []), t]);
   expect(byCat.get('Dasar')).toHaveLength(20);
   expect(byCat.size).toBe(17);
-  for (const [cat, list] of byCat) if (cat !== 'Dasar') expect(list).toHaveLength(5);
+  for (const [cat, list] of byCat) if (cat !== 'Dasar') {
+    expect(list).toHaveLength(6);
+    expect(list.some(t => t.slides >= 10)).toBe(true); // every category has a long carousel
+  }
+  expect(Math.max(...TEMPLATES.map(t => t.slides))).toBeGreaterThan(20); // TikTok-length (IG stops at 20)
   for (const c of ['Jalan-jalan', 'Jualan sepatu', 'Jualan baju', 'Jualan makanan', 'Action figure', 'Masa kecil', 'Ulang tahun', 'Anniversary', 'Bareng teman', 'Review film', 'Marketing'])
     expect(byCat.has(c)).toBe(true);
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { LayerPanel } from './LayerPanel';
 import {
-  coverCrop, MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
+  bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
@@ -37,6 +37,9 @@ function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }
             : <img key={u} src={u} alt={`Slide ${i + 1}`} />)}
         </div>
         <p>{files.length} file siap. Urutannya sudah sesuai slide.</p>
+        {files.length > IG_MAX_SLIDES && (
+          <p className="hint">⚠️ Instagram maksimal {IG_MAX_SLIDES} slide per post. Untuk Instagram, bagi jadi 2 post; TikTok menerima sampai {MAX_SLIDES}.</p>
+        )}
         <div className="row tools">
           {canShareFiles(files) && <button className="primary" onClick={() => shareOrDownload(files)}>Bagikan</button>}
           <button onClick={() => downloadAll(files)}>Unduh semua</button>
@@ -99,6 +102,14 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const changeLayer = (id: string, patch: Partial<Layer>) =>
     update(p => ({ ...p, layers: p.layers.map(l => (l.id === id ? ({ ...l, ...patch } as Layer) : l)) }));
   const selected = project.layers.find(l => l.id === selectedId);
+
+  // Slide actions target the selected layer's slide; otherwise the one in the middle of the view.
+  const currentSlide = () => {
+    const sel = project.layers.find(l => l.id === selectedId);
+    if (!sel) return visibleSlide();
+    const b = bounds(sel);
+    return Math.min(project.slides - 1, Math.max(0, Math.floor((b.x + b.width / 2) / slide.w)));
+  };
 
   // The slide in the middle of the visible scroll area: new items land where the user is looking.
   const visibleSlide = () => {
@@ -223,6 +234,11 @@ export function EditorPage({ projectId }: { projectId: string }) {
           <button onClick={() => fileRef.current?.click()}>+ Foto/Video</button>
           <button onClick={addText}>+ Teks</button>
           <button onClick={addShape}>+ Bentuk</button>
+          <button onClick={() => { update(p => duplicateSlide(p, currentSlide())); setSelectedId(null); }} disabled={project.slides >= MAX_SLIDES}>⧉ Duplikat slide</button>
+          <button onClick={() => {
+            const i = currentSlide();
+            if (confirm(`Hapus slide ${i + 1} beserta isinya?`)) { update(p => deleteSlide(p, i)); setSelectedId(null); }
+          }} disabled={project.slides <= 1}>Hapus slide</button>
           <button className="primary" onClick={doExport}>Ekspor</button>
         </div>
         <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />

@@ -23,7 +23,8 @@ function TemplateThumb({ t }: { t: Template }) {
   const { w, h } = canvasSize({ ...newProject(), aspect: t.aspect, slides: t.slides });
   const sw = SLIDE_SIZES[t.aspect].w;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    // Long carousels: preview the first 4 slides so they stay readable.
+    <svg viewBox={`0 0 ${Math.min(w, 4 * sw)} ${h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <rect width={w} height={h} fill={t.background} />
       {t.layers.map((l, i) => {
         const rot = `rotate(${l.rotation} ${l.x} ${l.y})`;
@@ -32,7 +33,7 @@ function TemplateThumb({ t }: { t: Template }) {
         if (l.type === 'shape')
           return l.shape === 'ellipse'
             ? <ellipse key={i} cx={l.x + l.width / 2} cy={l.y + l.height / 2} rx={l.width / 2} ry={l.height / 2} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={rot} />
-            : <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} rx={l.cornerRadius} fill={l.fill} opacity={l.opacity ?? 1} transform={rot} />;
+            : <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} rx={l.cornerRadius} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={rot} />;
         return (
           <text key={i} x={l.x + (l.align === 'center' ? l.width / 2 : l.align === 'right' ? l.width : 0)} y={l.y + l.fontSize}
             fontSize={l.fontSize} fontFamily={l.fontFamily} fontStyle={l.fontStyle === 'italic' ? 'italic' : undefined}
