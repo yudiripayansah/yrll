@@ -7,6 +7,7 @@ import {
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
+import { canRedo, canUndo, initHistory, record, redo, undo, type History } from './history';
 import { exportSlides } from './slice';
 import { downscaleImage, loadProject, putBlob, saveProject } from './store';
 
@@ -51,7 +52,8 @@ function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }
 }
 
 export function EditorPage({ projectId }: { projectId: string }) {
-  const [project, setProject] = useState<Project | null | undefined>(undefined);
+  const [hist, setHist] = useState<History<Project> | null | undefined>(undefined);
+  const project = hist && hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [exported, setExported] = useState<File[] | null>(null);
@@ -77,7 +79,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   useEffect(() => {
     loadProject(projectId).then(p => {
       saved.current = latest.current = p ?? null;
-      setProject(p ?? null);
+      setHist(p ? initHistory(p) : null);
     });
   }, [projectId]);
   useEffect(() => {
@@ -94,11 +96,32 @@ export function EditorPage({ projectId }: { projectId: string }) {
     };
   }, [flush]);
 
+  // Cmd/Ctrl+Z undo, Shift+Cmd/Ctrl+Z or Ctrl+Y redo. Text fields keep their own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || (e.target as HTMLElement).closest('input, textarea, select')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' || k === 'y') {
+        e.preventDefault();
+        setHist(h => h && (k === 'y' || e.shiftKey ? redo(h) : undo(h)));
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   if (project === undefined) return <div className="center">Memuat…</div>;
   if (project === null) return <div className="center">Proyek tidak ditemukan. <a href="#/">Kembali</a></div>;
 
   const slide = SLIDE_SIZES[project.aspect];
-  const update = (f: (p: Project) => Project) => setProject(p => (p ? f(p) : p));
+  const update = (f: (p: Project) => Project) =>
+    setHist(h => {
+      if (!h) return h;
+      const next = f(h.present);
+      return next === h.present ? h : record(h, next, Date.now());
+    });
+  const step = (dir: 'undo' | 'redo') => { setHist(h => h && (dir === 'undo' ? undo(h) : redo(h))); setSelectedId(null); };
   const changeLayer = (id: string, patch: Partial<Layer>) =>
     update(p => ({ ...p, layers: p.layers.map(l => (l.id === id ? ({ ...l, ...patch } as Layer) : l)) }));
   const selected = project.layers.find(l => l.id === selectedId);
@@ -206,6 +229,8 @@ export function EditorPage({ projectId }: { projectId: string }) {
     <div className="app">
       <header className="bar">
         <a href="#/" className="back" aria-label="Kembali ke daftar proyek">←</a>
+        <button onClick={() => step('undo')} disabled={!canUndo(hist!)} aria-label="Urungkan" title="Urungkan (⌘Z)">↶</button>
+        <button onClick={() => step('redo')} disabled={!canRedo(hist!)} aria-label="Ulangi" title="Ulangi (⇧⌘Z)">↷</button>
         <input className="name" value={project.name} onChange={e => update(p => ({ ...p, name: e.target.value }))} aria-label="Nama proyek" />
         <select value={project.aspect} onChange={e => update(p => setAspect(p, e.target.value as Aspect))} aria-label="Rasio">
           {Object.keys(SLIDE_SIZES).map(a => <option key={a}>{a}</option>)}
