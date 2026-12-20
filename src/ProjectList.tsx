@@ -3,6 +3,7 @@ import {
   Plus, Search, Send, Shirt, Store, Trash2, TrendingUp, Upload, Users, Utensils, type LucideIcon,
 } from 'lucide-react';
 import { svgPath } from './shapes';
+import { Account } from './Account';
 import { useEffect, useRef, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
 import { CATEGORIES, fromTemplate, photoCount, searchTemplates, TEMPLATES, type Template } from './templates';
@@ -75,8 +76,8 @@ export function ProjectList() {
     <div className="home">
       <header className="home-head">
         <h1 className="logo"><img src="/favicon.svg" alt="" width={40} height={40} />yrll</h1>
-        <label className="button ghost">
-          <Upload size={18} />Impor backup
+        <label className="button ghost" aria-label="Impor backup">
+          <Upload size={18} />Impor<span className="hide-sm">&nbsp;backup</span>
           {/* no accept filter: iOS greys out unknown extensions; the file's magic bytes are checked instead */}
           <input type="file" hidden onChange={async e => {
             const f = e.target.files?.[0];
@@ -85,6 +86,7 @@ export function ProjectList() {
             try { location.hash = `#/p/${(await importBackup(f)).id}`; } catch (err) { alert((err as Error).message); }
           }} />
         </label>
+        <Account />
       </header>
 
       <section className="start">
