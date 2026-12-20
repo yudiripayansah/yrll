@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { LayerPanel } from './LayerPanel';
 import {
-  MAX_SLIDES, moveLayer, removeLayer, setAspect, setSlides, SLIDE_SIZES,
+  MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
@@ -105,7 +105,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
         const cover = Math.max(area.w / bw, slide.h / bh);
         const width = bw * cover, height = bh * cover;
         layers.push({
-          id: crypto.randomUUID(), type: 'photo', blobId: await putBlob(blob), rotation: 0,
+          id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0,
           width, height, x: area.x + (area.w - width) / 2, y: (slide.h - height) / 2,
         });
       }
@@ -121,7 +121,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const addText = () => {
     const i = visibleSlide();
     const layer: Layer = {
-      id: crypto.randomUUID(), type: 'text', text: 'Teks', fontFamily: 'system-ui', fontSize: 120,
+      id: uid(), type: 'text', text: 'Teks', fontFamily: 'system-ui', fontSize: 120,
       fill: '#111111', align: 'center', rotation: 0, width: 800, height: 150,
       x: i * slide.w + (slide.w - 800) / 2, y: slide.h / 2 - 75,
     };

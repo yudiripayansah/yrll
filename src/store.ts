@@ -1,5 +1,5 @@
 import { createStore, del, delMany, get, getMany, keys, set } from 'idb-keyval';
-import type { Project } from './model';
+import { uid, type Project } from './model';
 
 const db = createStore('yrll', 'kv');
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
@@ -22,7 +22,7 @@ export async function deleteProject(id: string): Promise<void> {
 }
 
 export async function putBlob(blob: Blob): Promise<string> {
-  const id = crypto.randomUUID();
+  const id = uid();
   await set(`blob:${id}`, blob, db);
   return id;
 }

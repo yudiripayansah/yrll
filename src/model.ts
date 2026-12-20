@@ -20,8 +20,14 @@ export interface Project {
   id: string; name: string; aspect: Aspect; slides: number; background: string; layers: Layer[]; updatedAt: number;
 }
 
+// crypto.randomUUID only exists in secure contexts; getRandomValues works on plain http too
+// (testing from a phone via the Mac's LAN IP).
+export function uid(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function newProject(name = 'Untitled'): Project {
-  return { id: crypto.randomUUID(), name, aspect: '4:5', slides: 3, background: '#ffffff', layers: [], updatedAt: Date.now() };
+  return { id: uid(), name, aspect: '4:5', slides: 3, background: '#ffffff', layers: [], updatedAt: Date.now() };
 }
 
 export function canvasSize(p: Project): { w: number; h: number } {

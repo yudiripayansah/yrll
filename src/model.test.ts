@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { canvasSize, moveLayer, newProject, removeLayer, setAspect, setSlides, type Layer, type Project } from './model';
+import { describe, expect, test, vi } from 'vitest';
+import { canvasSize, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -45,4 +45,16 @@ describe('model', () => {
     expect(removeLayer(p, 'a').layers.map(l => l.id)).toEqual(['b']);
     expect(p.layers).toHaveLength(2);
   });
+});
+
+test('uid works without crypto.randomUUID (plain http on a LAN IP)', () => {
+  vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => { a.forEach((_, i) => { a[i] = Math.floor(Math.random() * 256); }); return a; } });
+  try {
+    const a = uid(), b = uid();
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(a).not.toBe(b);
+    expect(newProject().id).toMatch(/^[0-9a-f]{32}$/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
