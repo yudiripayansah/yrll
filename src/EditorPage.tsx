@@ -12,7 +12,19 @@ import { exportSlides } from './slice';
 import { downscaleImage, loadProject, putBlob, saveProject } from './store';
 
 // Photos are shrunk to <= 8MP; videos are kept as-is (their size is checked by mediabunny).
-async function importMedia(f: File): Promise<{ blob: Blob; w: number; h: number; video: boolean }> {
+const STICKERS = '❤️ ⭐ ✨ 🔥 🎉 🎂 🎈 📍 ✈️ 🌴 📸 🍜 ☕ 👟 👕 🛍️ 💸 🏷️ 🐾 🏆 🎬 🍿 💯 👉 ✅ 😍 😂 🥹'.split(' ');
+
+// A PNG/WebP with see-through pixels is a cut-out (sticker, product photo without background).
+function hasAlpha(bmp: ImageBitmap): boolean {
+  const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0, 64, 64);
+  const d = ctx.getImageData(0, 0, 64, 64).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+  return false;
+}
+
+async function importMedia(f: File): Promise<{ blob: Blob; w: number; h: number; video: boolean; cutout?: boolean }> {
   if (f.type.startsWith('video/')) {
     const { videoInfo, MAX_VIDEO_SECONDS } = await import('./videoExport');
     const info = await videoInfo(f);
@@ -21,7 +33,7 @@ async function importMedia(f: File): Promise<{ blob: Blob; w: number; h: number;
   }
   const blob = await downscaleImage(f);
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-  const out = { blob, w: bmp.width, h: bmp.height, video: false };
+  const out = { blob, w: bmp.width, h: bmp.height, video: false, cutout: /png|webp/.test(blob.type) && hasAlpha(bmp) };
   bmp.close();
   return out;
 }
@@ -56,6 +68,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const project = hist && hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
+  const [stickers, setStickers] = useState(false);
   const [exported, setExported] = useState<File[] | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -149,12 +162,13 @@ export function EditorPage({ projectId }: { projectId: string }) {
       const start = visibleSlide();
       const layers: Layer[] = [];
       for (const [k, f] of [...files].entries()) {
-        const { blob, w: bw, h: bh, video } = await importMedia(f);
+        const { blob, w: bw, h: bh, video, cutout } = await importMedia(f);
         // Panorama (much wider than one slide): cover the whole strip — the seamless case.
         // Otherwise cover one slide, one photo per slide (photo dump).
-        const pano = bw / bh >= 1.5 * (slide.w / slide.h);
+        const pano = !cutout && bw / bh >= 1.5 * (slide.w / slide.h);
         const area = pano ? { x: 0, w: slide.w * project.slides } : { x: Math.min(project.slides - 1, start + k) * slide.w, w: slide.w };
-        const cover = Math.max(area.w / bw, slide.h / bh);
+        // Cut-outs land as a sticker: half a slide wide, centred, not stretched to cover.
+        const cover = cutout ? (slide.w * 0.5) / Math.max(bw, bh) : Math.max(area.w / bw, slide.h / bh);
         const width = bw * cover, height = bh * cover;
         layers.push({
           id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0, ...(video && { video }),
@@ -170,12 +184,12 @@ export function EditorPage({ projectId }: { projectId: string }) {
     }
   };
 
-  const addText = () => {
+  const addText = (text = 'Teks', fontSize = 120, width = 800) => {
     const i = visibleSlide();
     const layer: Layer = {
-      id: uid(), type: 'text', text: 'Teks', fontFamily: 'Poppins', fontSize: 120,
-      fill: '#111111', align: 'center', rotation: 0, width: 800, height: 150,
-      x: i * slide.w + (slide.w - 800) / 2, y: slide.h / 2 - 75,
+      id: uid(), type: 'text', text, fontFamily: 'Poppins', fontSize,
+      fill: '#111111', align: 'center', rotation: 0, width, height: fontSize * 1.25,
+      x: i * slide.w + (slide.w - width) / 2, y: (slide.h - fontSize * 1.25) / 2,
     };
     update(p => ({ ...p, layers: [...p.layers, layer] }));
     setSelectedId(layer.id);
@@ -255,9 +269,15 @@ export function EditorPage({ projectId }: { projectId: string }) {
             onReplacePhoto={() => replaceRef.current?.click()}
           />
         )}
+        {stickers && (
+          <div className="row chips stickers" role="group" aria-label="Stiker">
+            {STICKERS.map(e => <button key={e} onClick={() => { addText(e, 220, 300); setStickers(false); }}>{e}</button>)}
+          </div>
+        )}
         <div className="row tools">
           <button onClick={() => fileRef.current?.click()}>+ Foto/Video</button>
-          <button onClick={addText}>+ Teks</button>
+          <button onClick={() => addText()}>+ Teks</button>
+          <button onClick={() => setStickers(v => !v)} aria-expanded={stickers}>+ Stiker</button>
           <button onClick={addShape}>+ Bentuk</button>
           <button onClick={() => { update(p => duplicateSlide(p, currentSlide())); setSelectedId(null); }} disabled={project.slides >= MAX_SLIDES}>⧉ Duplikat slide</button>
           <button onClick={() => {
