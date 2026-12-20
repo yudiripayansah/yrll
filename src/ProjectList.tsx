@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
 import { fromTemplate, TEMPLATES, type Template } from './templates';
-import { deleteProject, listProjects, requestPersist, saveProject } from './store';
+import { deleteProject, gcBlobs, listProjects, requestPersist, saveProject } from './store';
 
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
 
@@ -36,7 +36,8 @@ function TemplateThumb({ t }: { t: Template }) {
 export function ProjectList() {
   const [items, setItems] = useState<Meta[] | null>(null);
   const refresh = () => listProjects().then(setItems);
-  useEffect(() => { refresh(); }, []);
+  // No editor is open here, so orphaned photo blobs can be cleaned safely.
+  useEffect(() => { refresh(); gcBlobs(); }, []);
 
   return (
     <div className="home">

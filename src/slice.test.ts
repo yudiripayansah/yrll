@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
-import { canvasSize, newProject, setSlides } from './model';
-import { fileName, sliceRects } from './slice';
+import { expect, test, vi } from 'vitest';
+import { canvasSize, newProject, setAspect, setSlides } from './model';
+import { exportSlides, fileName, sliceRects } from './slice';
 
 test('3 slides of 4:5 give three 1080x1350 rects side by side', () => {
   expect(sliceRects(newProject())).toEqual([
@@ -21,4 +21,35 @@ test('20 slides tile the canvas with no gap or overlap', () => {
 test('file names are slugged and zero-padded', () => {
   expect(fileName('Bali Trip 2026!', 0)).toBe('bali-trip-2026-01.jpg');
   expect(fileName('   ', 11)).toBe('yrll-12.jpg');
+});
+
+// Fake Konva stage mimicking Konva's canvas sizing: bitmap = floor(width * pixelRatio).
+function fakeStage(scale: number) {
+  let s = scale;
+  const sizes: number[][] = [];
+  const stage = {
+    scaleX: () => s,
+    scale: (v?: { x: number; y: number }) => (v ? (s = v.x) : { x: s, y: s }),
+    find: () => [],
+    toCanvas: (o: { width: number; height: number; pixelRatio?: number }) => {
+      const pr = o.pixelRatio ?? 1;
+      const c = { width: Math.floor(o.width * pr), height: Math.floor(o.height * pr), toBlob: (cb: (b: Blob) => void) => cb(new Blob(['x'])) };
+      sizes.push([c.width, c.height]);
+      return c;
+    },
+  };
+  return { stage, sizes, scaleNow: () => s };
+}
+
+test('export is exactly 1080 wide even at awkward display scales, and restores the scale', async () => {
+  vi.stubGlobal('document', { fonts: { ready: Promise.resolve() } });
+  try {
+    const { stage, sizes, scaleNow } = fakeStage(0.23489583333333333); // gave 1079 before
+    const p = setAspect(newProject(), '9:16');
+    await exportSlides(stage as never, p);
+    expect(sizes).toEqual([[1080, 1920], [1080, 1920], [1080, 1920]]);
+    expect(scaleNow()).toBe(0.23489583333333333);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

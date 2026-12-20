@@ -288,13 +288,32 @@ Keputusan:
 
 ---
 
+## Status (20 Des 2026)
+
+- **Fase 1 selesai** (Task 1–8), plus **20 template** (diminta di tengah jalan): `src/templates.ts`. Slot foto kosong = `PhotoLayer` dengan `blobId: ''`; tombol Isi/Ganti foto memakai `coverCrop`.
+- Keputusan selama pengerjaan dicatat di `.superpowers/sdd/RENCANA-KERJA/progress.md` (baris `Ruling:`).
+
 ## Fase berikutnya (garis besar — tiap fase dibuat rencana detailnya sendiri saat akan dimulai)
+
+### Fase 1.5 — Deploy ke Vercel (±0,5 hari)
+- Hubungkan repo ke Vercel: build `npm run build`, output `dist`. Routing pakai hash, jadi tidak perlu rewrite.
+- Dengan HTTPS: tombol "Bagikan" (share sheet) dan install PWA aktif di HP; tes install di 4 platform (Task 8 Step 3).
+
+### Fase 1.6 — Video di slot dan kanvas (±3–5 hari)
+- `VideoLayer` (blob video di IndexedDB) diputar di kanvas lewat `Konva.Image` dengan elemen `<video>`; bisa mengisi slot template seperti foto.
+- Ekspor: slide tanpa video → JPG; slide yang berisi video → MP4 per slide (WebCodecs + muxer MP4, tanpa server). Video panorama yang melewati batas slide dipotong per slide dengan frame yang sinkron.
+- Batas: maksimal 60 detik per slide (aturan Instagram); audio diambil dari video asli; Safari dan Chrome perlu dites terpisah (dukungan encoder berbeda).
+
+### Fase 1.7 — Login Google/email + sync (±3–4 hari)
+- Supabase: Auth (Google + magic link email), Postgres untuk data `Project`, Storage untuk foto/video.
+- Lapisan sync di `store.ts` (satu-satunya pintu akses data); offline tetap jalan, sync saat online.
+- Dikerjakan sebelum Tauri, karena login di aplikasi native butuh setup deep link.
 
 ### Fase 2 — Editor lebih lengkap (±3–5 hari)
 - Filter foto: `Konva.Filters.Brighten / Contrast / HSL`, disimpan di `PhotoLayer.filters`.
-- Crop foto di dalam frame (`crop` pada `Konva.Image`).
+- Atur ulang crop foto di dalam frame secara manual (crop otomatis "cover" sudah ada).
 - Sticker = impor PNG transparan (memakai photo layer yang sudah ada).
-- Template: file `public/templates/*.json` berbentuk `Project` dengan placeholder foto, plus galeri template di halaman daftar proyek.
+- Template tambahan (20 template pertama sudah ada di `src/templates.ts`).
 - Snap ke grid dan ke batas slide.
 - Undo/redo: stack snapshot `Project` (model sudah immutable).
 - Self-host beberapa Google Fonts (`@fontsource/*`).
@@ -320,7 +339,10 @@ Keputusan:
 
 | Fase | Estimasi (Claude mengerjakan, kamu tes) |
 |---|---|
-| Fase 1 (Task 1–8) | 2–3 hari |
+| Fase 1 (Task 1–8) + 20 template | ✅ selesai |
+| Fase 1.5 Vercel | 0,5 hari |
+| Fase 1.6 Video | 3–5 hari |
+| Fase 1.7 Login + sync | 3–4 hari |
 | Fase 2 | 3–5 hari |
 | Fase 3 | 1–2 hari |
 | Fase 4 | 1–2 hari |

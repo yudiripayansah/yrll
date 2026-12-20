@@ -1,11 +1,11 @@
 import type Konva from 'konva';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
-import { canvasSize, SLIDE_SIZES, type Layer, type PhotoLayer, type Project } from './model';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
+import { canvasSize, displayPixelRatio, SLIDE_SIZES, type Layer, type PhotoLayer, type Project } from './model';
 import { getBlob } from './store';
 
 function usePhoto(blobId: string): HTMLImageElement | undefined {
-  const [img, setImg] = useState<HTMLImageElement>();
+  const [loaded, setLoaded] = useState<{ id: string; img: HTMLImageElement }>();
   useEffect(() => {
     let alive = true;
     let url: string | undefined;
@@ -13,7 +13,7 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
       if (!b || !alive) return;
       url = URL.createObjectURL(b);
       const i = new window.Image();
-      i.onload = () => alive && setImg(i);
+      i.onload = () => alive && setLoaded({ id: blobId, img: i });
       i.src = url;
     });
     return () => {
@@ -21,7 +21,7 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
       if (url) URL.revokeObjectURL(url);
     };
   }, [blobId]);
-  return img;
+  return loaded?.id === blobId ? loaded.img : undefined; // never show the old photo with a new crop
 }
 
 function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
@@ -57,6 +57,9 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
   );
 }
 
+// Phones: a finger on an unselected layer must scroll the strip, not drag the layer.
+const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 export interface CanvasProps {
   project: Project;
   selectedId: string | null;
@@ -84,6 +87,25 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
   const oneSlide = Math.min(box.h / h, (box.w * 0.85) / slide.w);
   const scale = (fitAll * slide.w >= Math.min(320, box.w * 0.85) ? fitAll : oneSlide) || 0.0001;
 
+  // Keep the same slide in view when the scale changes (e.g. the layer panel opens).
+  const prevScale = useRef(scale);
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    if (wrap && prevScale.current !== scale) wrap.scrollLeft *= scale / prevScale.current;
+    prevScale.current = scale;
+  }, [scale]);
+
+  // iOS blanks canvases over ~16.7M px: cap each layer's pixel ratio for long strips.
+  useEffect(() => {
+    const pr = displayPixelRatio(window.devicePixelRatio || 1, w * scale, h * scale);
+    stageRef.current?.getLayers().forEach(l => {
+      if (l.getCanvas().getPixelRatio() !== pr) {
+        l.getCanvas().setPixelRatio(pr);
+        l.batchDraw();
+      }
+    });
+  }, [w, h, scale, stageRef]);
+
   const selected = project.layers.find(l => l.id === selectedId);
   useEffect(() => {
     const tr = trRef.current;
@@ -94,9 +116,11 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
   }, [selectedId, project, stageRef]);
 
   const common = (l: Layer) => ({
-    id: l.id, x: l.x, y: l.y, width: l.width, rotation: l.rotation, draggable: true,
+    id: l.id, x: l.x, y: l.y, width: l.width, rotation: l.rotation,
+    draggable: !coarse || l.id === selectedId,
+    preventDefault: !coarse || l.id === selectedId,
     onMouseDown: () => onSelect(l.id),
-    onTouchStart: () => onSelect(l.id),
+    onTap: () => onSelect(l.id),
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onChange(l.id, { x: e.target.x(), y: e.target.y() }),
     onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
       const n = e.target;
@@ -121,7 +145,7 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
       >
         <KLayer>
           {/* preventDefault off so a finger on the background still scrolls the wrapper */}
-          <Rect width={w} height={h} fill={project.background} preventDefault={false} onMouseDown={() => onSelect(null)} onTouchStart={() => onSelect(null)} />
+          <Rect width={w} height={h} fill={project.background} preventDefault={false} onMouseDown={() => onSelect(null)} onTap={() => onSelect(null)} />
           {project.layers.map(l =>
             l.type === 'text' ? (
               <Text key={l.id} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize} fill={l.fill} align={l.align} />
@@ -130,12 +154,13 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
             ),
           )}
         </KLayer>
-        <KLayer name="guides" listening={false}>
-          {Array.from({ length: project.slides - 1 }, (_, i) => (
-            <Line key={i} points={[(i + 1) * slide.w, 0, (i + 1) * slide.w, h]} stroke="#ff2d78" strokeWidth={2 / scale} dash={[8 / scale, 6 / scale]} />
-          ))}
-        </KLayer>
+        {/* guides + transformer share one layer: one canvas fewer on phones */}
         <KLayer>
+          <Group name="guides" listening={false}>
+            {Array.from({ length: project.slides - 1 }, (_, i) => (
+              <Line key={i} points={[(i + 1) * slide.w, 0, (i + 1) * slide.w, h]} stroke="#ff2d78" strokeWidth={2 / scale} dash={[8 / scale, 6 / scale]} />
+            ))}
+          </Group>
           <Transformer
             ref={trRef}
             rotationSnaps={[0, 90, 180, 270]}

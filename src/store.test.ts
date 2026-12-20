@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { expect, test } from 'vitest';
 import { newProject, type Project } from './model';
-import { deleteProject, getBlob, listProjects, loadProject, putBlob, saveProject } from './store';
+import { deleteProject, gcBlobs, getBlob, listProjects, loadProject, putBlob, saveProject } from './store';
 
 const photo = (blobId: string) => ({ id: blobId + '-l', type: 'photo' as const, blobId, x: 0, y: 0, width: 10, height: 10, rotation: 0 });
 
@@ -31,4 +31,13 @@ test('deleteProject removes the project and its photo blobs', async () => {
   expect(await getBlob(b1)).toBeUndefined();
   expect(await getBlob(b2)).toBeUndefined();
   expect(await getBlob(keep)).toBeDefined();
+});
+
+test('gcBlobs deletes only blobs no saved project references', async () => {
+  const used = await putBlob(new Blob(['u']));
+  const orphan = await putBlob(new Blob(['o']));
+  await saveProject({ ...newProject('gc'), layers: [photo(used)] });
+  await gcBlobs();
+  expect(await getBlob(used)).toBeDefined();
+  expect(await getBlob(orphan)).toBeUndefined();
 });

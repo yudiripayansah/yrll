@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { LayerPanel } from './LayerPanel';
 import {
@@ -8,11 +8,11 @@ import {
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
 import { exportSlides } from './slice';
-import { deleteBlob, downscaleImage, loadProject, putBlob, saveProject } from './store';
+import { downscaleImage, loadProject, putBlob, saveProject } from './store';
 
 function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
-  const [urls] = useState(() => files.map(f => URL.createObjectURL(f)));
-  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls]);
+  const urls = useMemo(() => files.map(f => URL.createObjectURL(f)), [files]);
+  const close = () => { urls.forEach(u => URL.revokeObjectURL(u)); onClose(); };
   return (
     <div className="overlay" role="dialog" aria-label="Hasil ekspor">
       <div className="dialog">
@@ -23,7 +23,7 @@ function ExportDialog({ files, onClose }: { files: File[]; onClose: () => void }
         <div className="row tools">
           {canShareFiles(files) && <button className="primary" onClick={() => shareOrDownload(files)}>Bagikan</button>}
           <button onClick={() => downloadAll(files)}>Unduh semua</button>
-          <button onClick={onClose}>Tutup</button>
+          <button onClick={close}>Tutup</button>
         </div>
       </div>
     </div>
@@ -48,7 +48,10 @@ export function EditorPage({ projectId }: { projectId: string }) {
     const p = latest.current;
     if (!p || p === saved.current) return;
     saved.current = p;
-    saveProject({ ...p, updatedAt: Date.now() });
+    saveProject({ ...p, updatedAt: Date.now() }).catch(e => {
+      saved.current = undefined; // retry on the next change
+      alert(`Gagal menyimpan (penyimpanan penuh?): ${(e as Error).message}`);
+    });
   }, []);
 
   useEffect(() => {
@@ -96,7 +99,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
       const layers: Layer[] = [];
       for (const [k, f] of [...files].entries()) {
         const blob = await downscaleImage(f);
-        const bmp = await createImageBitmap(blob);
+        const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
         const { width: bw, height: bh } = bmp;
         bmp.close();
         // Panorama (much wider than one slide): cover the whole strip — the seamless case.
@@ -137,12 +140,11 @@ export function EditorPage({ projectId }: { projectId: string }) {
     setBusy('Mengimpor foto…');
     try {
       const blob = await downscaleImage(file);
-      const bmp = await createImageBitmap(blob);
+      const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       const crop = coverCrop(bmp.width, bmp.height, target.width, target.height);
       bmp.close();
       const blobId = await putBlob(blob);
       changeLayer(target.id, { blobId, crop });
-      if (target.blobId) deleteBlob(target.blobId);
     } catch (e) {
       alert(`Foto gagal diimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
     } finally {
@@ -164,7 +166,6 @@ export function EditorPage({ projectId }: { projectId: string }) {
 
   const remove = (l: Layer) => {
     update(p => removeLayer(p, l.id));
-    if (l.type === 'photo') deleteBlob(l.blobId);
     setSelectedId(null);
   };
 

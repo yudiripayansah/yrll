@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { canvasSize, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, type Layer, type Project } from './model';
+import { canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -57,4 +57,20 @@ test('uid works without crypto.randomUUID (plain http on a LAN IP)', () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('displayPixelRatio keeps each layer canvas under the iOS ~16.7M px limit', () => {
+  expect(displayPixelRatio(3, 390, 487)).toBe(3); // small canvas: full sharpness
+  const pr = displayPixelRatio(3, 6630, 414); // 20 slides on a phone
+  expect(6630 * pr * 414 * pr).toBeLessThanOrEqual(16e6);
+  expect(pr).toBeGreaterThan(1);
+});
+
+test('fitPixels caps area at 8 MP without upscaling', () => {
+  expect(fitPixels(1000, 800)).toEqual({ w: 1000, h: 800 });
+  const r = fitPixels(4032, 3024);
+  expect(r.w * r.h).toBeLessThanOrEqual(8e6);
+  expect(Math.abs(r.w / r.h - 4032 / 3024)).toBeLessThan(0.01);
+  const pano = fitPixels(16000, 2000); // wide panoramas keep their width as far as the cap allows
+  expect(pano.w).toBe(8000);
 });

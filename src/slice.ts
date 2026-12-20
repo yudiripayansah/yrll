@@ -15,8 +15,10 @@ export function fileName(name: string, i: number): string {
 
 // Renders each slide on its own canvas. Never render the full strip and cut it:
 // 20 slides of 4:5 = 29M px, over iOS Safari's ~16.7M px canvas limit (blank output).
+// Renders at scale 1 so slide sizes are exact integers: at a display scale, Konva's
+// floor(width * scale * 1/scale) lands on 1079 for ~14% of viewport sizes.
 export async function exportSlides(stage: Konva.Stage, p: Project): Promise<File[]> {
-  const s = stage.scaleX();
+  const prevScale = stage.scale();
   const hidden = [...stage.find('.guides'), ...stage.find('Transformer')].filter(n => n.visible());
   hidden.forEach(n => n.hide());
   try {
@@ -25,9 +27,11 @@ export async function exportSlides(stage: Konva.Stage, p: Project): Promise<File
     for (let t = 0; t < 50 && stage.find('Image').some(n => !(n as Konva.Image).image()); t++) {
       await new Promise(r => setTimeout(r, 100));
     }
+    stage.scale({ x: 1, y: 1 });
     const files: File[] = [];
     for (const [i, r] of sliceRects(p).entries()) {
-      const canvas = stage.toCanvas({ x: r.x * s, y: r.y * s, width: r.width * s, height: r.height * s, pixelRatio: 1 / s });
+      const canvas = stage.toCanvas({ ...r, pixelRatio: 1 });
+      if (canvas.width !== r.width || canvas.height !== r.height) throw new Error(`Ukuran slide ${i + 1} salah`);
       const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.92));
       if (!blob) throw new Error(`Slide ${i + 1} gagal dirender`);
       files.push(new File([blob], fileName(p.name, i), { type: 'image/jpeg' }));
@@ -35,6 +39,7 @@ export async function exportSlides(stage: Konva.Stage, p: Project): Promise<File
     }
     return files;
   } finally {
+    stage.scale(prevScale);
     hidden.forEach(n => n.show());
   }
 }

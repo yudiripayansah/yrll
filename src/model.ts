@@ -65,3 +65,15 @@ export function coverCrop(iw: number, ih: number, fw: number, fh: number): Crop 
   const width = fw * k, height = fh * k;
   return { x: (iw - width) / 2, y: (ih - height) / 2, width, height };
 }
+
+// Per-layer canvas is (w*pr) x (h*pr); iOS Safari blanks canvases over ~16.7M px.
+export function displayPixelRatio(dpr: number, w: number, h: number, maxPx = 16e6): number {
+  return Math.min(dpr, Math.sqrt(maxPx / (w * h)));
+}
+
+// Import size cap by area (not side): wide panoramas keep more width, and decoded
+// photos stay ~32 MB each so a phone survives a 20-photo dump.
+export function fitPixels(w: number, h: number, maxPx = 8e6): { w: number; h: number } {
+  const k = Math.min(1, Math.sqrt(maxPx / (w * h)));
+  return { w: Math.round(w * k), h: Math.round(h * k) };
+}
