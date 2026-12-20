@@ -7,8 +7,9 @@ export function LayerPanel(props: {
   onChange: (patch: Partial<Layer>) => void;
   onMove: (dir: 'up' | 'down') => void;
   onRemove: () => void;
+  onReplacePhoto: () => void;
 }) {
-  const { layer, onChange, onMove, onRemove } = props;
+  const { layer, onChange, onMove, onRemove, onReplacePhoto } = props;
   const t = (patch: Partial<TextLayer>) => onChange(patch);
   return (
     <div className="panel">
@@ -30,6 +31,9 @@ export function LayerPanel(props: {
         </>
       )}
       <div className="row">
+        {layer.type === 'photo' && (
+          <button className="primary" onClick={onReplacePhoto}>{layer.blobId ? 'Ganti foto' : 'Isi foto'}</button>
+        )}
         <button onClick={() => onMove('up')}>Naik</button>
         <button onClick={() => onMove('down')}>Turun</button>
         <button className="danger" onClick={onRemove}>Hapus</button>

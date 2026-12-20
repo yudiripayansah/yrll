@@ -1,7 +1,7 @@
 import type Konva from 'konva';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Image as KImage, Layer as KLayer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
-import { canvasSize, SLIDE_SIZES, type Layer, type Project } from './model';
+import { Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
+import { canvasSize, SLIDE_SIZES, type Layer, type PhotoLayer, type Project } from './model';
 import { getBlob } from './store';
 
 function usePhoto(blobId: string): HTMLImageElement | undefined {
@@ -24,9 +24,37 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
   return img;
 }
 
-function PhotoNode({ blobId, ...props }: { blobId: string } & Record<string, unknown>) {
-  const img = usePhoto(blobId);
-  return <KImage {...props} image={img} />;
+function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
+  const img = usePhoto(layer.blobId);
+  return <KImage {...props} height={layer.height} image={img} crop={layer.crop} />;
+}
+
+// Empty template slot: grey box with a "+" drawn at its centre (scales with the box).
+function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
+  return (
+    <Shape
+      {...props}
+      height={layer.height}
+      fill="#d1d1d6"
+      sceneFunc={(ctx, shape) => {
+        const w = shape.width(), h = shape.height(), s = Math.min(w, h) * 0.08;
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.fillStrokeShape(shape);
+        ctx.beginPath();
+        ctx.moveTo(w / 2 - s, h / 2); ctx.lineTo(w / 2 + s, h / 2);
+        ctx.moveTo(w / 2, h / 2 - s); ctx.lineTo(w / 2, h / 2 + s);
+        ctx.setAttr('strokeStyle', '#8e8e93');
+        ctx.setAttr('lineWidth', s / 3);
+        ctx.stroke();
+      }}
+      hitFunc={(ctx, shape) => {
+        ctx.beginPath();
+        ctx.rect(0, 0, shape.width(), shape.height());
+        ctx.fillStrokeShape(shape);
+      }}
+    />
+  );
 }
 
 export interface CanvasProps {
@@ -98,7 +126,7 @@ export function Canvas({ project, selectedId, onSelect, onChange, stageRef }: Ca
             l.type === 'text' ? (
               <Text key={l.id} {...common(l)} text={l.text} fontFamily={l.fontFamily} fontSize={l.fontSize} fill={l.fill} align={l.align} />
             ) : (
-              <PhotoNode key={l.id} {...common(l)} height={l.height} blobId={l.blobId} />
+              l.blobId ? <PhotoNode key={l.id} {...common(l)} layer={l} /> : <SlotNode key={l.id} {...common(l)} layer={l} />
             ),
           )}
         </KLayer>

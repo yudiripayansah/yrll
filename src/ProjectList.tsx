@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { newProject, type Project } from './model';
+import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
+import { fromTemplate, TEMPLATES, type Template } from './templates';
 import { deleteProject, listProjects, requestPersist, saveProject } from './store';
 
 type Meta = Pick<Project, 'id' | 'name' | 'updatedAt'>;
@@ -8,6 +9,28 @@ async function openNew(p: Project) {
   await saveProject(p);
   requestPersist(); // ask the browser not to evict our storage (Safari)
   location.hash = `#/p/${p.id}`;
+}
+
+// Cheap preview drawn straight from the template data: grey slots, text, slide guides.
+function TemplateThumb({ t }: { t: Template }) {
+  const { w, h } = canvasSize({ ...newProject(), aspect: t.aspect, slides: t.slides });
+  const sw = SLIDE_SIZES[t.aspect].w;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <rect width={w} height={h} fill={t.background} />
+      {t.layers.map((l, i) => {
+        const rot = `rotate(${l.rotation} ${l.x} ${l.y})`;
+        return l.type === 'photo'
+          ? <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} fill="#c7c7cc" transform={rot} />
+          : <text key={i} x={l.x + (l.align === 'center' ? l.width / 2 : l.align === 'right' ? l.width : 0)} y={l.y + l.fontSize}
+              fontSize={l.fontSize} fontFamily={l.fontFamily} fill={l.fill} transform={rot}
+              textAnchor={l.align === 'center' ? 'middle' : l.align === 'right' ? 'end' : 'start'}>{l.text.split('\n')[0]}</text>;
+      })}
+      {Array.from({ length: t.slides - 1 }, (_, i) => (
+        <line key={i} x1={(i + 1) * sw} x2={(i + 1) * sw} y1={0} y2={h} stroke="#ff2d78" strokeWidth={w / 300} strokeDasharray={`${w / 100} ${w / 150}`} />
+      ))}
+    </svg>
+  );
 }
 
 export function ProjectList() {
@@ -21,6 +44,20 @@ export function ProjectList() {
         <h1>yrll</h1>
         <button className="primary" onClick={() => openNew(newProject())}>+ Proyek kosong</button>
       </header>
+      <section>
+        <h2>Mulai dari template</h2>
+        <ul className="templates">
+          {TEMPLATES.map(t => (
+            <li key={t.name}>
+              <button onClick={() => openNew(fromTemplate(t))}>
+                <TemplateThumb t={t} />
+                <strong>{t.name}</strong>
+                <span className="muted">{t.slides} slide · {t.aspect}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
       <section>
         <h2>Proyek kamu</h2>
         {items?.length === 0 && <p className="muted">Belum ada proyek. Mulai dari proyek kosong atau template.</p>}

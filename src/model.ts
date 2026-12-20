@@ -9,7 +9,9 @@ export const SLIDE_SIZES: Record<Aspect, { w: number; h: number }> = {
 export const MAX_SLIDES = 20;
 
 interface Base { id: string; x: number; y: number; width: number; height: number; rotation: number }
-export interface PhotoLayer extends Base { type: 'photo'; blobId: string }
+// blobId '' = empty slot from a template. crop = source-pixel area shown in the frame.
+export interface PhotoLayer extends Base { type: 'photo'; blobId: string; crop?: Crop }
+export interface Crop { x: number; y: number; width: number; height: number }
 export interface TextLayer extends Base {
   type: 'text'; text: string; fontFamily: string; fontSize: number; fill: string; align: 'left' | 'center' | 'right';
 }
@@ -55,4 +57,11 @@ export function moveLayer(p: Project, id: string, dir: 'up' | 'down'): Project {
 
 export function removeLayer(p: Project, id: string): Project {
   return { ...p, layers: p.layers.filter(l => l.id !== id) };
+}
+
+// Largest centered area of an iw x ih image with the frame's aspect ratio ("object-fit: cover").
+export function coverCrop(iw: number, ih: number, fw: number, fh: number): Crop {
+  const k = Math.min(iw / fw, ih / fh);
+  const width = fw * k, height = fh * k;
+  return { x: (iw - width) / 2, y: (ih - height) / 2, width, height };
 }

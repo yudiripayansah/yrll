@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import { LayerPanel } from './LayerPanel';
 import {
-  MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
+  coverCrop, MAX_SLIDES, moveLayer, uid, removeLayer, setAspect, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
@@ -37,6 +37,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const [exported, setExported] = useState<File[] | null>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
 
   // Autosave: 500 ms after the last change, when the tab is hidden, and when the
   // editor closes (leaving within 500 ms must not lose the last edit).
@@ -129,6 +130,26 @@ export function EditorPage({ projectId }: { projectId: string }) {
     setSelectedId(layer.id);
   };
 
+  // Fill a template slot (or swap a photo) keeping the frame; crop the new photo to cover it.
+  const replacePhoto = async (file: File) => {
+    const target = project.layers.find(l => l.id === selectedId);
+    if (target?.type !== 'photo') return;
+    setBusy('Mengimpor foto…');
+    try {
+      const blob = await downscaleImage(file);
+      const bmp = await createImageBitmap(blob);
+      const crop = coverCrop(bmp.width, bmp.height, target.width, target.height);
+      bmp.close();
+      const blobId = await putBlob(blob);
+      changeLayer(target.id, { blobId, crop });
+      if (target.blobId) deleteBlob(target.blobId);
+    } catch (e) {
+      alert(`Foto gagal diimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const doExport = async () => {
     setSelectedId(null);
     setBusy('Mengekspor…');
@@ -172,6 +193,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
             onChange={patch => changeLayer(selected.id, patch)}
             onMove={dir => update(p => moveLayer(p, selected.id, dir))}
             onRemove={() => remove(selected)}
+            onReplacePhoto={() => replaceRef.current?.click()}
           />
         )}
         <div className="row tools">
@@ -180,6 +202,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
           <button className="primary" onClick={doExport}>Ekspor</button>
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files?.length) addPhotos(e.target.files); e.target.value = ''; }} />
+        <input ref={replaceRef} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) replacePhoto(f); e.target.value = ''; }} />
       </footer>
       {exported && <ExportDialog files={exported} onClose={() => setExported(null)} />}
       {busy && <div className="overlay">{busy}</div>}
