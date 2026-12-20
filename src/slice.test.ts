@@ -25,9 +25,10 @@ test('file names are slugged and zero-padded', () => {
 });
 
 // Fake Konva stage mimicking Konva's canvas sizing: bitmap = floor(width * pixelRatio).
-function fakeStage(scale: number) {
+function fakeStage(scale: number, onRender?: () => void) {
   let s = scale;
   const sizes: number[][] = [];
+  const scalesAtRender: number[] = [];
   const stage = {
     scaleX: () => s,
     scale: (v?: { x: number; y: number }) => (v ? (s = v.x) : { x: s, y: s }),
@@ -36,10 +37,12 @@ function fakeStage(scale: number) {
       const pr = o.pixelRatio ?? 1;
       const c = { width: Math.floor(o.width * pr), height: Math.floor(o.height * pr), toBlob: (cb: (b: Blob) => void) => cb(new Blob(['x'])) };
       sizes.push([c.width, c.height]);
+      scalesAtRender.push(s);
+      if (onRender) onRender();
       return c;
     },
   };
-  return { stage, sizes, scaleNow: () => s };
+  return { stage, sizes, scalesAtRender, scaleNow: () => s, setScale: (v: number) => { s = v; } };
 }
 
 test('export is exactly 1080 wide even at awkward display scales, and restores the scale', async () => {
@@ -50,6 +53,20 @@ test('export is exactly 1080 wide even at awkward display scales, and restores t
     await exportSlides(stage as never, p);
     expect(sizes).toEqual([[1080, 1920], [1080, 1920], [1080, 1920]]);
     expect(scaleNow()).toBe(0.23489583333333333);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('every slide renders at scale 1 even if the UI resets the display scale mid-export', async () => {
+  // Closing the layer sheet on "Kirim" resizes the canvas; React then writes the display
+  // scale back onto the stage while the export is still running (slides 2+ came out black).
+  vi.stubGlobal('document', { fonts: { ready: Promise.resolve() } });
+  try {
+    const f = fakeStage(0.25, () => f.setScale(0.25));
+    await exportSlides(f.stage as never, newProject());
+    expect(f.scalesAtRender).toEqual([1, 1, 1]);
+    expect(f.scaleNow()).toBe(0.25);
   } finally {
     vi.unstubAllGlobals();
   }

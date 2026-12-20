@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { FONTS } from './fonts';
+import { SHAPE_GROUPS, SHAPE_PRESETS, svgPath, type ShapeKind } from './shapes';
 import { cropParams, FILTER_DEFAULTS, FILTER_PRESETS, panZoomCrop, type Filter, type Layer, type PanZoom, type PhotoLayer, type ShapeLayer, type TextLayer } from './model';
 
 const SLIDERS: [keyof Filter, string, number][] = [['brightness', 'Kecerahan', 200], ['contrast', 'Kontras', 200], ['saturate', 'Saturasi', 200], ['sepia', 'Hangat', 100]];
@@ -20,7 +21,7 @@ export function Tool({ icon: Icon, label, tone, on, danger, ...rest }: {
   );
 }
 
-type Pane = 'filter' | 'crop' | 'order' | 'font' | 'color' | null;
+type Pane = 'filter' | 'crop' | 'order' | 'font' | 'color' | 'shape' | null;
 
 // The sheet that replaces the dock while a layer is selected: what it is, its tools, one open pane.
 export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, onDone }: {
@@ -67,6 +68,7 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
           <Tool icon={Replace} label={layer.video ? 'Ganti video' : 'Ganti foto'} tone="photo" onClick={onReplacePhoto} />
           <Tool icon={SlidersHorizontal} label="Filter" on={pane === 'filter'} onClick={() => toggle('filter')} />
           {layer.crop && layer.media && <Tool icon={Crop} label="Posisi" on={pane === 'crop'} onClick={() => toggle('crop')} />}
+          {!bg && <Tool icon={Shapes} label="Bentuk" on={pane === 'shape'} onClick={() => toggle('shape')} />}
           {layer.video && <Tool icon={layer.muted ? VolumeX : Volume2} label={layer.muted ? 'Tanpa suara' : 'Pakai suara'} on={!layer.muted} onClick={() => onChange({ muted: !layer.muted })} />}
         </>}
         {layer.type === 'text' && <>
@@ -77,7 +79,11 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
           <Tool icon={layer.align === 'left' ? AlignLeft : layer.align === 'right' ? AlignRight : AlignCenter} label="Rata"
             onClick={() => t({ align: layer.align === 'left' ? 'center' : layer.align === 'center' ? 'right' : 'left' })} />
         </>}
-        {layer.type === 'shape' && <Tool icon={Palette} label="Warna" on={pane === 'color'} onClick={() => toggle('color')} />}
+        {layer.type === 'shape' && <>
+          <Tool icon={ImageIcon} label="Isi foto/video" tone="photo" onClick={onReplacePhoto} />
+          <Tool icon={Shapes} label="Bentuk" on={pane === 'shape'} onClick={() => toggle('shape')} />
+          <Tool icon={Palette} label="Warna" on={pane === 'color'} onClick={() => toggle('color')} />
+        </>}
         {!bg && order}
         {del}
       </div>
@@ -101,6 +107,12 @@ export function LayerPanel({ layer, onChange, onMove, onRemove, onReplacePhoto, 
               </div>
               <Slider label="Ukuran" min={24} max={600} value={layer.fontSize} onChange={v => t({ fontSize: v })} />
             </>
+          )}
+          {pane === 'shape' && layer.type === 'shape' && (
+            <ShapePicker value={layer.shape} r={layer.cornerRadius} onPick={s => s.kind !== 'none' && sh({ shape: s.kind, cornerRadius: s.r, height: Math.max(8, layer.width * s.h / s.w) })} />
+          )}
+          {pane === 'shape' && layer.type === 'photo' && (
+            <ShapePicker value={layer.mask?.kind} r={layer.mask?.r} none onPick={s => onChange({ mask: s.kind === 'none' ? undefined : { kind: s.kind, r: s.r } })} />
           )}
           {pane === 'color' && layer.type === 'text' && <Colors value={layer.fill} onChange={fill => t({ fill })} />}
           {pane === 'color' && layer.type === 'shape' && (
@@ -168,5 +180,42 @@ function CropPane({ layer, onChange }: { layer: PhotoLayer; onChange: (patch: Pa
       <Slider label="Kiri – kanan" min={0} max={1} step={0.01} value={v.fx} onChange={fx => set({ fx })} />
       <Slider label="Atas – bawah" min={0} max={1} step={0.01} value={v.fy} onChange={fy => set({ fy })} />
     </>
+  );
+}
+
+// Shapes grouped by family, each drawn from the same outline the canvas uses. `none` adds "Tanpa" (no mask).
+export function ShapePicker({ value, r, none, onPick }: {
+  value?: ShapeKind; r?: number; none?: boolean;
+  onPick: (s: { kind: ShapeKind | 'none'; r?: number; w: number; h: number }) => void;
+}) {
+  const presets = SHAPE_PRESETS.filter(s => !(none && s.label === 'Garis')); // a 16 px photo is useless
+  const button = (s: (typeof presets)[number]) => {
+    const scale = 36 / Math.max(s.w, s.h), w = s.w * scale, h = Math.max(4, s.h * scale);
+    const on = value === s.kind && (s.kind !== 'rect' || (r ?? 0) === (s.r ?? 0));
+    return (
+      <button key={s.label} className={on ? 'on' : ''} aria-pressed={on} onClick={() => onPick({ kind: s.kind, r: s.r, w: s.w, h: s.h })}>
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <path d={svgPath(s.kind, w, h, (s.r ?? 0) * scale)} transform={`translate(${(44 - w) / 2} ${(44 - h) / 2})`} />
+        </svg>
+        {s.label}
+      </button>
+    );
+  };
+  return (
+    <div className="shape-groups">
+      {SHAPE_GROUPS.map(g => (
+        <section key={g}>
+          <h3>{g}</h3>
+          <div className="shapes" role="group" aria-label={g}>
+            {g === 'Dasar' && none && (
+              <button className={value ? '' : 'on'} aria-pressed={!value} onClick={() => onPick({ kind: 'none', w: 0, h: 0 })}>
+                <svg viewBox="0 0 44 44" aria-hidden="true"><rect x="4" y="8" width="36" height="28" fill="none" strokeDasharray="4 3" /></svg>Tanpa
+              </button>
+            )}
+            {presets.filter(s => s.group === g).map(button)}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }

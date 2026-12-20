@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { moveSlide, setBackgroundMedia, panZoomCrop, cropParams, coverCrop, snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
+import { fillShapeWithMedia, moveSlide, setBackgroundMedia, panZoomCrop, cropParams, coverCrop, snapOffset, cssFilter, FILTER_PRESETS, canvasSize, displayPixelRatio, fitPixels, uid, moveLayer, newProject, removeLayer, setAspect, setSlides, duplicateSlide, deleteSlide, type Layer, type Project } from './model';
 
 const text = (id: string, x = 0): Layer => ({
   id, type: 'text', x, y: 0, width: 100, height: 50, rotation: 0,
@@ -216,5 +216,15 @@ describe('setBackgroundMedia', () => {
     const r = setBackgroundMedia(p, 'all', { ...m, blobId: 'b2', video: true });
     const bgs = r.layers.filter(l => l.type === 'photo' && l.background) as Extract<Layer, { type: 'photo' }>[];
     expect(bgs.map(b => [b.blobId, b.x, b.width, b.video])).toEqual([['b2', 0, 3 * 1080, true]]);
+  });
+});
+
+describe('fillShapeWithMedia', () => {
+  test('a shape becomes a photo cut to that shape, same frame and id', () => {
+    const p: Project = { ...newProject('b'), layers: [{ id: 's', type: 'shape', shape: 'heart', fill: '#f00', x: 10, y: 20, width: 400, height: 300, rotation: 15 }] };
+    const l = fillShapeWithMedia(p, 's', { blobId: 'b1', w: 800, h: 800, video: true }).layers[0] as Extract<Layer, { type: 'photo' }>;
+    expect([l.id, l.type, l.x, l.y, l.width, l.height, l.rotation, l.blobId, l.video]).toEqual(['s', 'photo', 10, 20, 400, 300, 15, 'b1', true]);
+    expect(l.mask).toEqual({ kind: 'heart', r: undefined });
+    expect(l.crop!.width / l.crop!.height).toBeCloseTo(400 / 300);
   });
 });

@@ -4,10 +4,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
-import { Colors, LayerPanel, Tool } from './LayerPanel';
+import { Colors, LayerPanel, ShapePicker, Tool } from './LayerPanel';
+import type { ShapeKind } from './shapes';
 import { SlideStrip } from './SlideStrip';
 import {
-  bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, moveLayer, moveSlide, uid, removeLayer, setAspect, setBackgroundMedia, setSlides, SLIDE_SIZES,
+  bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, fillShapeWithMedia, moveLayer, moveSlide, uid, removeLayer, setAspect, setBackgroundMedia, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
 } from './model';
 import { canShareFiles, downloadAll, shareOrDownload } from './share';
@@ -88,7 +89,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState('');
   const busyRef = useRef('');
   useEffect(() => { busyRef.current = busy; }, [busy]); // the key handler must not undo while an export/import reads the project
-  const [sheet, setSheet] = useState<'sticker' | 'slide' | null>(null);
+  const [sheet, setSheet] = useState<'sticker' | 'slide' | 'shape' | null>(null);
   const [focus, setFocus] = useState(0); // the slide new items land on, highlighted in the strip
   const lastActivate = useRef(0);
   const [exported, setExported] = useState<File[] | null>(null);
@@ -231,10 +232,15 @@ export function EditorPage({ projectId }: { projectId: string }) {
   // Fill a template slot (or swap a photo) keeping the frame; crop the new photo to cover it.
   const replacePhoto = async (file: File) => {
     const target = project.layers.find(l => l.id === selectedId);
-    if (target?.type !== 'photo') return;
+    if (!target || target.type === 'text') return;
     setBusy('Mengimpor…');
     try {
       const { blob, w, h, video } = await importMedia(file);
+      if (target.type === 'shape') { // a shape filled with a photo/video: cut to that shape
+        const blobId = await putBlob(blob);
+        update(p => fillShapeWithMedia(p, target.id, { blobId, w, h, video }));
+        return;
+      }
       const crop = coverCrop(w, h, target.width, target.height);
       const blobId = await putBlob(blob);
       changeLayer(target.id, { blobId, crop, video, media: { w, h } });
@@ -278,11 +284,11 @@ export function EditorPage({ projectId }: { projectId: string }) {
     }
   };
 
-  const addShape = () => {
+  const addShape = (s: { kind: ShapeKind; r?: number; w: number; h: number }) => {
     const i = visibleSlide();
     const layer: Layer = {
-      id: uid(), type: 'shape', shape: 'rect', fill: '#ff2d78', cornerRadius: 40, rotation: 0,
-      width: 600, height: 300, x: i * slide.w + (slide.w - 600) / 2, y: slide.h / 2 - 150,
+      id: uid(), type: 'shape', shape: s.kind, fill: '#ff2d78', cornerRadius: s.r, rotation: 0,
+      width: s.w, height: s.h, x: i * slide.w + (slide.w - s.w) / 2, y: (slide.h - s.h) / 2,
     };
     update(p => ({ ...p, layers: [...p.layers, layer] }));
     setSelectedId(layer.id);
@@ -331,6 +337,16 @@ export function EditorPage({ projectId }: { projectId: string }) {
             onReplacePhoto={() => replaceRef.current?.click()}
             onDone={() => setSelectedId(null)}
           />
+        ) : sheet === 'shape' ? (
+          <section className="sheet" aria-label="Bentuk">
+            <header className="sheet-head">
+              <span className="badge" data-tone="shape"><Shapes size={18} strokeWidth={2.4} /></span>
+              <strong>Tambah bentuk</strong>
+              <button className="done" onClick={() => setSheet(null)}><X size={18} />Tutup</button>
+            </header>
+            <ShapePicker onPick={s => s.kind !== 'none' && addShape({ ...s, kind: s.kind })} />
+            <p className="muted">Setelah ditambah, ketuk <b>Isi foto/video</b> untuk mengisi bentuknya dengan foto.</p>
+          </section>
         ) : sheet === 'sticker' ? (
           <section className="sheet" aria-label="Stiker">
             <header className="sheet-head">
@@ -385,7 +401,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
             <Tool icon={ImageIcon} label="Foto" tone="photo" onClick={() => fileRef.current?.click()} />
             <Tool icon={Type} label="Teks" tone="text" onClick={() => addText()} />
             <Tool icon={Sticker} label="Stiker" tone="sticker" onClick={() => setSheet('sticker')} />
-            <Tool icon={Shapes} label="Bentuk" tone="shape" onClick={addShape} />
+            <Tool icon={Shapes} label="Bentuk" tone="shape" onClick={() => setSheet('shape')} />
             <Tool icon={GalleryHorizontal} label="Slide" tone="slide" onClick={() => setSheet('slide')} />
           </nav>
         )}

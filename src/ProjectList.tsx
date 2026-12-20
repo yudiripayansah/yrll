@@ -2,6 +2,7 @@ import {
   Archive, Baby, Bot, Cake, Clapperboard, Dumbbell, Footprints, GraduationCap, Heart, ImagePlus, LayoutGrid, Megaphone, PawPrint, Plane,
   Plus, Send, Shirt, Store, Trash2, TrendingUp, Upload, Users, Utensils, type LucideIcon,
 } from 'lucide-react';
+import { svgPath } from './shapes';
 import { useEffect, useState } from 'react';
 import { canvasSize, newProject, SLIDE_SIZES, type Project } from './model';
 import { CATEGORIES, fromTemplate, TEMPLATES, type Template } from './templates';
@@ -36,9 +37,7 @@ function TemplateThumb({ t }: { t: Template }) {
         if (l.type === 'photo')
           return <image key={i} href={sceneThumb(l.scene ?? 'sunset')} x={l.x} y={l.y} width={l.width} height={l.height} preserveAspectRatio="xMidYMid slice" transform={rot} />;
         if (l.type === 'shape')
-          return l.shape === 'ellipse'
-            ? <ellipse key={i} cx={l.x + l.width / 2} cy={l.y + l.height / 2} rx={l.width / 2} ry={l.height / 2} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={rot} />
-            : <rect key={i} x={l.x} y={l.y} width={l.width} height={l.height} rx={l.cornerRadius} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={rot} />;
+          return <path key={i} d={svgPath(l.shape, l.width, l.height, l.cornerRadius)} fill={l.fill} opacity={l.opacity ?? 1} stroke={l.stroke} strokeWidth={l.strokeWidth} transform={`${rot} translate(${l.x} ${l.y})`} />;
         return (
           <text key={i} x={l.x + (l.align === 'center' ? l.width / 2 : l.align === 'right' ? l.width : 0)} y={l.y + l.fontSize}
             fontSize={l.fontSize} fontFamily={l.fontFamily} fontStyle={l.fontStyle === 'italic' ? 'italic' : undefined}
@@ -90,9 +89,9 @@ export function ProjectList() {
         <h2>Mau bikin post apa hari ini?</h2>
         {items && !items.length && (
           <ol className="steps">
-            <li><LayoutGrid size={20} /><span><b>Pilih template</b> di bawah</span></li>
-            <li><ImagePlus size={20} /><span><b>Ketuk kotak bergaris</b> untuk isi foto</span></li>
-            <li><Send size={20} /><span><b>Kirim</b> ke Instagram atau TikTok</span></li>
+            <li data-tone="slide"><span className="badge"><LayoutGrid size={20} /></span><span><b>Pilih template</b><small>{TEMPLATES.length} desain siap pakai</small></span></li>
+            <li data-tone="photo"><span className="badge"><ImagePlus size={20} /></span><span><b>Isi foto &amp; video</b><small>Ketuk kotak bergaris di kanvas</small></span></li>
+            <li data-tone="sticker"><span className="badge"><Send size={20} /></span><span><b>Kirim</b><small>Ke Instagram atau TikTok</small></span></li>
           </ol>
         )}
         <div className="start-actions">

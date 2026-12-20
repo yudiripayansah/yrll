@@ -26,7 +26,15 @@ export function videoSlides(p: Project): number[] {
 // Renders at scale 1 so slide sizes are exact integers: at a display scale, Konva's
 // floor(width * scale * 1/scale) lands on 1079 for ~14% of viewport sizes.
 export async function exportSlides(stage: Konva.Stage, p: Project, onProgress: (msg: string) => void = () => {}): Promise<File[]> {
-  const prevScale = stage.scale();
+  // React may write the display scale back onto the stage mid-export (e.g. the canvas resizes
+  // when the layer sheet closes). Re-assert scale 1 before every render, and on the way out
+  // restore the latest display scale, not the one from before the export.
+  let display = stage.scale();
+  const atScale1 = () => {
+    const s = stage.scale();
+    if (s.x !== 1 || s.y !== 1) display = s;
+    stage.scale({ x: 1, y: 1 });
+  };
   const hidden = [...stage.find('.guides'), ...stage.find('Transformer')].filter(n => n.visible());
   hidden.forEach(n => n.hide());
   try {
@@ -35,16 +43,16 @@ export async function exportSlides(stage: Konva.Stage, p: Project, onProgress: (
     for (let t = 0; t < 50 && stage.find('Image').some(n => !(n as Konva.Image).image()); t++) {
       await new Promise(r => setTimeout(r, 100));
     }
-    stage.scale({ x: 1, y: 1 });
     const files: File[] = [];
     const vids = videoSlides(p);
     const { exportVideoSlide } = vids.length ? await import('./videoExport') : { exportVideoSlide: null };
     for (const [i, r] of sliceRects(p).entries()) {
       if (exportVideoSlide && vids.includes(i)) {
-        files.push(await exportVideoSlide(stage, p, i, f => onProgress(`Membuat video slide ${i + 1}… ${Math.round(f * 100)}%`)));
+        files.push(await exportVideoSlide(stage, p, i, f => onProgress(`Membuat video slide ${i + 1}… ${Math.round(f * 100)}%`), atScale1));
         continue;
       }
       onProgress(`Mengekspor slide ${i + 1}…`);
+      atScale1();
       const canvas = stage.toCanvas({ ...r, pixelRatio: 1 });
       if (canvas.width !== r.width || canvas.height !== r.height) throw new Error(`Ukuran slide ${i + 1} salah`);
       const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.92));
@@ -54,7 +62,8 @@ export async function exportSlides(stage: Konva.Stage, p: Project, onProgress: (
     }
     return files;
   } finally {
-    stage.scale(prevScale);
+    atScale1();
+    stage.scale(display);
     hidden.forEach(n => n.show());
   }
 }

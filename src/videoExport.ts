@@ -23,8 +23,11 @@ export async function videoInfo(blob: Blob): Promise<{ width: number; height: nu
 // Slide i as MP4: every frame, each video layer in the slide gets the decoded frame for
 // that moment (synchronised across slides, so a panorama video stays seamless), then the
 // slide is rendered like a JPG. Shorter videos loop to the longest one (max 60 s).
-// The stage must already be at scale 1 with guides hidden (exportSlides does this).
-export async function exportVideoSlide(stage: Konva.Stage, p: Project, i: number, onProgress: (f: number) => void): Promise<File> {
+// Guides must already be hidden (exportSlides does this). `atScale1` puts the stage back at
+// scale 1 before every frame: the UI may rewrite the display scale while frames encode.
+export async function exportVideoSlide(
+  stage: Konva.Stage, p: Project, i: number, onProgress: (f: number) => void, atScale1: () => void = () => {},
+): Promise<File> {
   const r = sliceRects(p)[i];
   if (!(await canEncodeVideo('avc', { width: r.width, height: r.height }))) {
     throw new Error('Browser ini belum bisa membuat video MP4. Pakai Chrome, Edge, atau Safari versi terbaru.');
@@ -67,6 +70,7 @@ export async function exportVideoSlide(stage: Konva.Stage, p: Project, i: number
       const got = await Promise.all(frames.map(f => f.next()));
       got.forEach((g, j) => { if (!g.done && g.value) srcs[j].node.image(g.value.canvas as HTMLCanvasElement); });
       // ponytail: a fresh slide canvas per frame (~1800 for 60 s); render into one reused canvas if export is too slow.
+      atScale1();
       ctx.drawImage(stage.toCanvas({ ...r, pixelRatio: 1 }), 0, 0);
       await video.add(k / FPS, 1 / FPS);
       onProgress(k / n);

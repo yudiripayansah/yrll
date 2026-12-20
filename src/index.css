@@ -170,15 +170,34 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 .start-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .start-actions > * { flex: 1 1 200px; }
 .start-actions button { background: var(--tint); }
-.steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; counter-reset: s; }
-.steps li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--tint); font-size: 14px; counter-increment: s; }
-.steps li::before { content: counter(s); display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--butter); font-weight: 700; font-size: 13px; }
-.projects { list-style: none; margin: 0; padding: 2px 2px 8px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; }
+.steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: s; }
+.steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: var(--tint); counter-increment: s; }
+.steps .badge { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; color: var(--ink); }
+.steps li[data-tone='slide'] .badge { background: var(--wall); }
+.steps li[data-tone='photo'] .badge { background: var(--tone-photo); }
+.steps li[data-tone='sticker'] .badge { background: var(--tone-sticker); }
+.steps b { display: block; font-size: 15px; line-height: 1.25; }
+.steps b::before { content: counter(s) '. '; }
+.steps small { display: block; font-size: 13px; line-height: 1.3; color: var(--ink-2); }
+@media (min-width: 640px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+.projects {
+  list-style: none; margin: 0 -14px; padding: 2px 14px 14px; display: flex; gap: 10px; overflow-x: auto;
+  scroll-snap-type: x proximity; scroll-padding-inline: 14px; scrollbar-width: none;
+}
+.projects::-webkit-scrollbar { display: none; }
+.projects::after { content: ''; flex: none; width: 1px; }
 .projects li { flex: 0 0 230px; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--paper); border-radius: 20px; box-shadow: var(--shadow); scroll-snap-align: start; }
 .projects a { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
 .projects strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chips { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 10px; margin-bottom: 4px; background: var(--wall); scrollbar-width: none; }
-.chips button { flex: none; min-height: 40px; border-radius: 999px; padding: 6px 14px; font-size: 14px; background: rgb(255 255 255 / 0.7); }
+/* one scrolling row that runs to the screen edges, so chips slide under the edge instead of
+   being cut at the page padding; the first and last chip still line up with the content */
+.chips {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -14px 4px; padding: 8px 14px 10px; scroll-padding-inline: 14px; background: var(--wall);
+}
+.chips::-webkit-scrollbar { display: none; }
+.chips::after { content: ''; flex: none; width: 1px; } /* keeps the end padding when scrolled to the last chip */
+.chips button { flex: none; min-height: 44px; border-radius: 999px; padding: 6px 14px; font-size: 14px; background: rgb(255 255 255 / 0.7); }
 .chips button.on { background: var(--ink); color: #fff; }
 .chips small { font-weight: 500; opacity: 0.7; }
 .templates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 10px; }
@@ -213,3 +232,17 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 .strip li.drop.after::after { right: -6px; }
 .bg-pick { display: grid; gap: 8px; margin-bottom: 6px; }
 .bg-pick button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-align: left; min-height: 44px; }
+
+/* shape picker: each shape drawn from the canvas outline */
+.shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.shapes button { flex-direction: column; gap: 2px; min-height: 76px; padding: 6px 4px; font-size: 12px; font-weight: 600; background: var(--tint); }
+.shapes svg { width: 44px; height: 44px; }
+.shapes path { fill: var(--tone-shape); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.shapes rect { stroke: var(--ink); stroke-width: 1.6; }
+.shapes button.on { background: var(--ink); color: #fff; }
+.shapes button.on path { fill: var(--butter); stroke: var(--butter); }
+.shapes button.on rect { stroke: var(--butter); }
+.shape-groups { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px 8px; padding: 0 4px; }
+.shape-groups h3 { margin: 10px 2px 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.shape-groups section:first-child h3 { margin-top: 2px; }
+.shape-groups .shapes { margin-bottom: 0; }

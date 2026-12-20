@@ -1,4 +1,5 @@
 import type { Scene } from './scenes';
+import type { ShapeKind } from './shapes';
 
 export type Aspect = '1:1' | '4:5' | '3:4' | '9:16';
 
@@ -18,6 +19,7 @@ interface Base { id: string; x: number; y: number; width: number; height: number
 export interface PhotoLayer extends Base {
   type: 'photo'; blobId: string; crop?: Crop; scene?: Scene; hint?: string; video?: boolean; muted?: boolean; filter?: Filter; media?: Size;
   background?: boolean; // fills the whole strip or one slide behind everything; follows slide count and size
+  mask?: { kind: ShapeKind; r?: number }; // photo cut to a shape (a shape filled with a photo/video)
 }
 export interface Crop { x: number; y: number; width: number; height: number }
 
@@ -44,7 +46,7 @@ export interface TextLayer extends Base {
 }
 // Colour blocks, frames, badges, price tags, timeline lines, confetti.
 export interface ShapeLayer extends Base {
-  type: 'shape'; shape: 'rect' | 'ellipse'; fill: string; cornerRadius?: number; stroke?: string; strokeWidth?: number; opacity?: number;
+  type: 'shape'; shape: ShapeKind; fill: string; cornerRadius?: number; stroke?: string; strokeWidth?: number; opacity?: number;
 }
 export type Layer = PhotoLayer | TextLayer | ShapeLayer;
 
@@ -140,6 +142,21 @@ export function setBackgroundMedia(
   };
   const rest = p.layers.filter(l => !(l.type === 'photo' && l.background && Math.abs(l.x - x) < 1 && Math.abs(l.width - width) < 1));
   return { ...p, layers: [layer, ...rest] };
+}
+
+// Fill a shape with a photo/video: it becomes a photo layer cut to that shape, same frame.
+export function fillShapeWithMedia(
+  p: Project, id: string, m: { blobId: string; w: number; h: number; video?: boolean },
+): Project {
+  const layers = p.layers.map((l): Layer => {
+    if (l.id !== id || l.type !== 'shape') return l;
+    const { x, y, width, height, rotation } = l;
+    return {
+      id, type: 'photo', x, y, width, height, rotation, blobId: m.blobId, ...(m.video && { video: true }),
+      media: { w: m.w, h: m.h }, crop: coverCrop(m.w, m.h, width, height), mask: { kind: l.shape, r: l.cornerRadius },
+    };
+  });
+  return { ...p, layers };
 }
 
 export function moveSlide(p: Project, from: number, to: number): Project {

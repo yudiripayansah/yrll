@@ -1,9 +1,10 @@
 import Konva from 'konva';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Ellipse, Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
+import { Group, Image as KImage, Layer as KLayer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva';
 import { fontsReady } from './fonts';
 import { canvasSize, cssFilter, displayPixelRatio, SLIDE_SIZES, snapOffset, type Layer, type PhotoLayer, type Project, type ShapeLayer } from './model';
 import { sceneCanvas } from './scenes';
+import { tracePath } from './shapes';
 import { getBlob } from './store';
 
 function usePhoto(blobId: string): HTMLImageElement | undefined {
@@ -26,17 +27,27 @@ function usePhoto(blobId: string): HTMLImageElement | undefined {
   return loaded?.id === blobId ? loaded.img : undefined; // never show the old photo with a new crop
 }
 
-// Konva has no CSS filter; draw the image with ctx.filter set (also applies in the export, which swaps frames into the same node).
-const filtered = (css: string) =>
-  css === 'none' ? undefined : (ctx: Konva.Context, shape: Konva.Shape) => {
-    ctx._context.filter = css;
+// Konva has no CSS filter or masks: draw the image with ctx.filter set and clipped to the layer's
+// shape. Also applies in the export, which swaps frames into the same node.
+const photoScene = (l: PhotoLayer) => {
+  const css = cssFilter(l.filter), mask = l.mask;
+  if (css === 'none' && !mask) return undefined;
+  return (ctx: Konva.Context, shape: Konva.Shape) => {
+    ctx.save();
+    if (mask) {
+      ctx.beginPath();
+      tracePath(ctx, mask.kind, shape.width(), shape.height(), mask.r);
+      ctx._context.clip();
+    }
+    if (css !== 'none') ctx._context.filter = css;
     (shape as unknown as { _sceneFunc: (c: Konva.Context) => void })._sceneFunc(ctx);
-    ctx._context.filter = 'none';
+    ctx.restore();
   };
+};
 
 function PhotoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, unknown>) {
   const img = usePhoto(layer.blobId);
-  return <KImage {...props} height={layer.height} image={img} crop={layer.crop} sceneFunc={filtered(cssFilter(layer.filter))} />;
+  return <KImage {...props} height={layer.height} image={img} crop={layer.crop} sceneFunc={photoScene(layer)} />;
 }
 
 // Video layer: a muted, looping <video> drawn by Konva; an animation redraws the layer each frame.
@@ -75,7 +86,7 @@ function VideoNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, u
     anim.start();
     return () => { anim.stop(); };
   }, [v]);
-  return <KImage ref={ref} {...props} height={layer.height} image={v} crop={layer.crop} sceneFunc={filtered(cssFilter(layer.filter))} />;
+  return <KImage ref={ref} {...props} height={layer.height} image={v} crop={layer.crop} sceneFunc={photoScene(layer)} />;
 }
 
 // Empty template slot: an illustration of what fits there plus a hint pill.
@@ -88,6 +99,12 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
       sceneFunc={(ctx, shape) => {
         const w = shape.width(), h = shape.height();
         ctx.drawImage(sceneCanvas(layer.scene ?? 'sunset', w, h), 0, 0, w, h);
+        // Dashed frame: "kotak bergaris" in the hints — this is where a photo goes.
+        const c = ctx._context, lw = Math.max(4, Math.min(w, h) * 0.012), i = lw * 1.5;
+        c.save();
+        c.lineWidth = lw * 2.2; c.strokeStyle = 'rgba(255,255,255,0.9)'; c.strokeRect(i, i, w - 2 * i, h - 2 * i);
+        c.lineWidth = lw; c.strokeStyle = '#1c1530'; c.setLineDash([lw * 4, lw * 3]); c.strokeRect(i, i, w - 2 * i, h - 2 * i);
+        c.restore();
         const label = `+ ${layer.hint ?? 'Isi foto'}`;
         const fs = Math.max(26, Math.min(w, h) * 0.045);
         ctx.setAttr('font', `600 ${fs}px Poppins, system-ui, sans-serif`);
@@ -111,12 +128,15 @@ function SlotNode({ layer, ...props }: { layer: PhotoLayer } & Record<string, un
   );
 }
 
-// Ellipse is centre-anchored in Konva; offset makes it top-left anchored like every other layer.
 function ShapeNode({ layer, ...props }: { layer: ShapeLayer } & Record<string, unknown>) {
-  const style = { fill: layer.fill, stroke: layer.stroke, strokeWidth: layer.strokeWidth, opacity: layer.opacity ?? 1 };
-  return layer.shape === 'ellipse'
-    ? <Ellipse {...props} {...style} height={layer.height} radiusX={layer.width / 2} radiusY={layer.height / 2} offsetX={-layer.width / 2} offsetY={-layer.height / 2} />
-    : <Rect {...props} {...style} height={layer.height} cornerRadius={layer.cornerRadius ?? 0} />;
+  return (
+    <Shape {...props} height={layer.height} fill={layer.fill} stroke={layer.stroke} strokeWidth={layer.strokeWidth} opacity={layer.opacity ?? 1}
+      sceneFunc={(ctx, shape) => {
+        ctx.beginPath();
+        tracePath(ctx, layer.shape, shape.width(), shape.height(), layer.cornerRadius);
+        ctx.fillStrokeShape(shape);
+      }} />
+  );
 }
 
 // Phones: a finger on an unselected layer must scroll the strip, not drag the layer.
