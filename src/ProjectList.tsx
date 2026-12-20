@@ -44,23 +44,9 @@ export function ProjectList() {
         <h1>yrll</h1>
         <button className="primary" onClick={() => openNew(newProject())}>+ Proyek kosong</button>
       </header>
-      <section>
-        <h2>Mulai dari template</h2>
-        <ul className="templates">
-          {TEMPLATES.map(t => (
-            <li key={t.name}>
-              <button onClick={() => openNew(fromTemplate(t))}>
-                <TemplateThumb t={t} />
-                <strong>{t.name}</strong>
-                <span className="muted">{t.slides} slide · {t.aspect}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {!!items?.length && (
       <section>
         <h2>Proyek kamu</h2>
-        {items?.length === 0 && <p className="muted">Belum ada proyek. Mulai dari proyek kosong atau template.</p>}
         <ul className="projects">
           {items?.map(p => (
             <li key={p.id}>
@@ -78,6 +64,21 @@ export function ProjectList() {
                 }}
               >
                 Hapus
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      )}
+      <section>
+        <h2>Mulai dari template</h2>
+        <ul className="templates">
+          {TEMPLATES.map(t => (
+            <li key={t.name}>
+              <button onClick={() => openNew(fromTemplate(t))}>
+                <TemplateThumb t={t} />
+                <strong>{t.name}</strong>
+                <span className="muted">{t.slides} slide · {t.aspect}</span>
               </button>
             </li>
           ))}
