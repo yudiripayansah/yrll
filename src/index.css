@@ -246,3 +246,19 @@ input[type='range'] { padding: 0; border: 0; accent-color: var(--ink); backgroun
 .shape-groups h3 { margin: 10px 2px 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .shape-groups section:first-child h3 { margin-top: 2px; }
 .shape-groups .shapes { margin-bottom: 0; }
+
+/* sticker tabs + GIPHY */
+.segmented.tabs { margin-bottom: 10px; }
+.search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--tint); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; outline: none; }
+.search:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.gifs { display: grid; gap: 8px; }
+.gif-grid { list-style: none; margin: 0; padding: 0; columns: 3 96px; column-gap: 6px; max-height: min(40vh, 360px); overflow-y: auto; overscroll-behavior: contain; }
+.gif-grid li { break-inside: avoid; margin-bottom: 6px; }
+.gif-grid button { display: block; width: 100%; padding: 0; border-radius: 10px; overflow: hidden; background: var(--tint); min-height: 0; }
+.gif-grid img { display: block; width: 100%; height: auto; }
+.powered { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-align: right; color: var(--ink-2); }
+.gif-key { display: grid; gap: 10px; }
+.gif-key p { margin: 0; font-size: 14px; line-height: 1.45; }
+.link { min-height: 0; padding: 0; background: none; text-decoration: underline; font-weight: 600; }
+.gif-key a { color: var(--ink); font-weight: 700; }

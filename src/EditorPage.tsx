@@ -7,6 +7,8 @@ import { Canvas } from './Canvas';
 import { Colors, LayerPanel, ShapePicker, Tool } from './LayerPanel';
 import type { ShapeKind } from './shapes';
 import { SlideStrip } from './SlideStrip';
+import { GifPicker } from './GifPicker';
+import { downloadGif, type Gif } from './giphy';
 import {
   bounds, coverCrop, deleteSlide, duplicateSlide, IG_MAX_SLIDES, MAX_SLIDES, fillShapeWithMedia, moveLayer, moveSlide, uid, removeLayer, setAspect, setBackgroundMedia, setSlides, SLIDE_SIZES,
   type Aspect, type Layer, type Project,
@@ -89,6 +91,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState('');
   const busyRef = useRef('');
   useEffect(() => { busyRef.current = busy; }, [busy]); // the key handler must not undo while an export/import reads the project
+  const [stickerTab, setStickerTab] = useState<'emoji' | 'gif'>('emoji');
   const [sheet, setSheet] = useState<'sticker' | 'slide' | 'shape' | null>(null);
   const [focus, setFocus] = useState(0); // the slide new items land on, highlighted in the strip
   const lastActivate = useRef(0);
@@ -189,13 +192,15 @@ export function EditorPage({ projectId }: { projectId: string }) {
   };
   const emptySlots = project.layers.filter(l => l.type === 'photo' && !l.blobId).length;
 
-  const addPhotos = async (files: FileList) => {
+  // `sticker`: GIFs and the like land half a slide wide on the current slide, looping silently.
+  const addPhotos = async (files: Iterable<File>, opts: { sticker?: boolean } = {}) => {
     setBusy('Mengimpor…');
     try {
       const start = visibleSlide();
       const layers: Layer[] = [];
       for (const [k, f] of [...files].entries()) {
-        const { blob, w: bw, h: bh, video, cutout } = await importMedia(f);
+        const media = await importMedia(f);
+        const { blob, w: bw, h: bh, video } = media, cutout = media.cutout || opts.sticker;
         // Panorama (much wider than one slide): cover the whole strip — the seamless case.
         // Otherwise cover one slide, one photo per slide (photo dump).
         const pano = !cutout && bw / bh >= 1.5 * (slide.w / slide.h);
@@ -204,7 +209,7 @@ export function EditorPage({ projectId }: { projectId: string }) {
         const cover = cutout ? (slide.w * 0.5) / Math.max(bw, bh) : Math.max(area.w / bw, slide.h / bh);
         const width = bw * cover, height = bh * cover;
         layers.push({
-          id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0, ...(video && { video }),
+          id: uid(), type: 'photo', blobId: await putBlob(blob), rotation: 0, ...(video && { video }), ...(opts.sticker && { muted: true }),
           width, height, x: area.x + (area.w - width) / 2, y: (slide.h - height) / 2,
         });
       }
@@ -246,6 +251,19 @@ export function EditorPage({ projectId }: { projectId: string }) {
       changeLayer(target.id, { blobId, crop, video, media: { w, h } });
     } catch (e) {
       alert(`Gagal mengimpor: ${(e as Error).message}. Format HEIC hanya didukung di Safari.`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const addGif = async (g: Gif) => {
+    setBusy('Mengunduh GIF…');
+    try {
+      const f = await downloadGif(g);
+      setBusy('');
+      await addPhotos([f], { sticker: true });
+    } catch (e) {
+      alert(`Gagal menambah GIF: ${(e as Error).message}`);
     } finally {
       setBusy('');
     }
@@ -354,10 +372,16 @@ export function EditorPage({ projectId }: { projectId: string }) {
               <strong>Stiker</strong>
               <button className="done" onClick={() => setSheet(null)}><X size={18} />Tutup</button>
             </header>
-            <div className="emoji">
-              {STICKERS.map(e => <button key={e} onClick={() => addText(e, 220, 300)} aria-label={`Stiker ${e}`}>{e}</button>)}
+            <div className="segmented tabs" role="tablist" aria-label="Jenis stiker">
+              <button role="tab" aria-selected={stickerTab === 'emoji'} className={stickerTab === 'emoji' ? 'on' : ''} onClick={() => setStickerTab('emoji')}>Emoji</button>
+              <button role="tab" aria-selected={stickerTab === 'gif'} className={stickerTab === 'gif' ? 'on' : ''} onClick={() => setStickerTab('gif')}>GIF</button>
             </div>
-            <button className="wide" onClick={() => fileRef.current?.click()}><ImagePlus size={20} />Gambar PNG tanpa latar dari galeri</button>
+            {stickerTab === 'emoji' ? <>
+              <div className="emoji">
+                {STICKERS.map(e => <button key={e} onClick={() => addText(e, 220, 300)} aria-label={`Stiker ${e}`}>{e}</button>)}
+              </div>
+              <button className="wide" onClick={() => fileRef.current?.click()}><ImagePlus size={20} />Gambar PNG tanpa latar dari galeri</button>
+            </> : <GifPicker onPick={addGif} />}
           </section>
         ) : sheet === 'slide' ? (
           <section className="sheet" aria-label="Slide">

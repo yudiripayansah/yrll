@@ -353,3 +353,11 @@ Keputusan:
 | Fase 3 | ✅ selesai (macOS) |
 | Fase 4 | 1–2 hari |
 | Fase 5 | 1–2 hari |
+
+### Tambahan (20 Des 2026)
+- ✅ Slide bisa diurutkan dengan drag & drop di strip (tahan & geser di HP), plus tombol Ke kiri / Ke kanan.
+- ✅ Latar bisa foto/video: untuk satu slide atau menyambung semua slide.
+- ✅ 106 bentuk dalam 9 kategori; bentuk bisa diisi foto/video (foto terpotong mengikuti bentuk).
+- ✅ GIF dari GIPHY di sheet Stiker (butuh API key gratis dari developers.giphy.com).
+- ✅ Perbaikan: slide hasil ekspor hitam bila ada layer terpilih saat menekan Kirim.
+
